@@ -12,6 +12,7 @@ import {
 import type { SecurityEvent } from '../../types';
 import { OutcomeBadge } from '../common/OutcomeBadge';
 import { EventDetailModal } from './EventDetailModal';
+import { formatIstDateTime, parseDate } from '../../utils/dateUtils';
 
 interface EventsViewProps {
   events: SecurityEvent[];
@@ -235,15 +236,15 @@ export const EventsView: React.FC<EventsViewProps> = ({
                   <th className="py-3 px-4 font-medium">User</th>
                   <th className="py-3 px-4 font-medium">Source IP</th>
                   <th className="py-3 px-4 font-medium">Asset ID</th>
-                  <th className="py-3 px-4 font-medium">Timestamp (UTC)</th>
+                  <th className="py-3 px-4 font-medium">Timestamp (IST)</th>
                   <th className="py-3 px-4 text-right font-medium">Inspect</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E4E7]">
                 {filteredEvents.map((event) => {
-                  const evDate = new Date(event.timestamp || event.created_at);
-                  const formattedUtc = evDate.toUTCString().replace('GMT', 'UTC');
-                  const formattedLocal = evDate.toLocaleString();
+                  const evDate = parseDate(event.timestamp || event.created_at);
+                  const formattedIst = formatIstDateTime(evDate);
+                  const formattedUtc = evDate ? evDate.toUTCString().replace('GMT', 'UTC') : '—';
 
                   return (
                     <tr
@@ -273,9 +274,9 @@ export const EventsView: React.FC<EventsViewProps> = ({
                       </td>
                       <td
                         className="py-3 px-4 font-mono text-[11px] text-[#71717A] cursor-help"
-                        title={`Local Time: ${formattedLocal}`}
+                        title={`UTC: ${formattedUtc}`}
                       >
-                        {formattedUtc}
+                        {formattedIst}
                       </td>
                       <td className="py-3 px-4 text-right">
                         <button

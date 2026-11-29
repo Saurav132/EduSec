@@ -16,6 +16,7 @@ import type { Alert } from '../../types';
 import { apiClient, ApiError } from '../../api/client';
 import { SeverityBadge } from '../common/SeverityBadge';
 import { StatusBadge } from '../common/StatusBadge';
+import { formatIstDateTime, parseDate } from '../../utils/dateUtils';
 
 interface AlertDetailDrawerProps {
   alertId: string | null;
@@ -259,19 +260,19 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
               <div className="rounded-lg border border-[#E4E4E7] bg-zinc-50 p-3 text-xs space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[#71717A] font-semibold uppercase text-[10px] tracking-wider">
                   <Clock className="h-3.5 w-3.5 text-[#A16207]" />
-                  <span>Detection Timestamp</span>
+                  <span>Detection Timestamp (IST)</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[#18181B]">
                   <div>
-                    <span className="text-[#71717A]">UTC: </span>
+                    <span className="text-[#71717A]">IST: </span>
                     <span className="font-mono font-medium">
-                      {new Date(alert.created_at).toUTCString()}
+                      {formatIstDateTime(alert.created_at)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[#71717A]">Local: </span>
+                    <span className="text-[#71717A]">UTC: </span>
                     <span className="font-mono font-medium">
-                      {new Date(alert.created_at).toLocaleString()}
+                      {parseDate(alert.created_at)?.toUTCString().replace('GMT', 'UTC') || '—'}
                     </span>
                   </div>
                 </div>

@@ -13,6 +13,8 @@ import { OverviewView } from './components/overview/OverviewView';
 import { EventsView } from './components/events/EventsView';
 import { AlertsView } from './components/alerts/AlertsView';
 import { IncidentsView } from './components/incidents/IncidentsView';
+import { AuthModal } from './components/common/AuthModal';
+import { getAdminKey } from './api/config';
 
 
 export const App: React.FC = () => {
@@ -78,6 +80,21 @@ export const App: React.FC = () => {
   // Phase 9: Auto-refresh state & polling guard
   const [autoRefreshEnabled, setAutoRefreshEnabled] = useState<boolean>(true);
   const isPollingRef = useRef<boolean>(false);
+
+  // Authentication Modal state
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authRequiredAction, setAuthRequiredAction] = useState<string | undefined>(undefined);
+  const [authCallback, setAuthCallback] = useState<(() => void) | null>(null);
+
+  const executeWithAuth = (actionName: string, actionFn: () => void) => {
+    if (getAdminKey()) {
+      actionFn();
+    } else {
+      setAuthRequiredAction(actionName);
+      setAuthCallback(() => actionFn);
+      setAuthModalOpen(true);
+    }
+  };
 
   /**
    * Fetch health status
@@ -368,6 +385,13 @@ export const App: React.FC = () => {
    * Trigger detection cycle
    */
   const handleRunDetection = async () => {
+    if (!getAdminKey()) {
+      executeWithAuth('Running SIEM Detection Engine', () => {
+        void handleRunDetection();
+      });
+      return;
+    }
+
     setRunningDetection(true);
     try {
       const summary = await apiClient.runDetections();
@@ -382,9 +406,16 @@ export const App: React.FC = () => {
         fetchIncidentsData();
       }
       setTimeout(() => setDetectionMessage(null), 6000);
-    } catch (err) {
-      setDetectionMessage(`Detection engine error: ${(err as Error).message}`);
-      setTimeout(() => setDetectionMessage(null), 6000);
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status === 401 || status === 403) {
+        executeWithAuth('Running SIEM Detection Engine', () => {
+          void handleRunDetection();
+        });
+      } else {
+        setDetectionMessage(`Detection engine error: ${(err as Error).message}`);
+        setTimeout(() => setDetectionMessage(null), 6000);
+      }
     } finally {
       setRunningDetection(false);
     }
@@ -492,6 +523,11 @@ export const App: React.FC = () => {
         backendOnline={backendOnline}
         alertsCount={openAlerts ?? 0}
         incidentsCount={openIncidentsCount}
+        onOpenAuthModal={() => {
+          setAuthRequiredAction(undefined);
+          setAuthCallback(null);
+          setAuthModalOpen(true);
+        }}
       />
 
       {/* Main Content Area */}
@@ -508,6 +544,11 @@ export const App: React.FC = () => {
           runningDetection={runningDetection}
           autoRefreshEnabled={autoRefreshEnabled}
           onToggleAutoRefresh={() => setAutoRefreshEnabled((prev) => !prev)}
+          onOpenAuthModal={() => {
+            setAuthRequiredAction(undefined);
+            setAuthCallback(null);
+            setAuthModalOpen(true);
+          }}
         />
 
         {/* Global Feedback Banner for Detection Runs */}
@@ -631,6 +672,24 @@ export const App: React.FC = () => {
           </div>
         </main>
       </div>
+
+      {/* Analyst Authentication Modal */}
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthRequiredAction(undefined);
+          setAuthCallback(null);
+        }}
+        requiredAction={authRequiredAction}
+        onSuccess={() => {
+          if (authCallback) {
+            const cb = authCallback;
+            setAuthCallback(null);
+            cb();
+          }
+        }}
+      />
     </div>
 
   );

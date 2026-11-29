@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import { Activity, ShieldCheck, ShieldAlert } from 'lucide-react';
 import type { SecurityEvent } from '../../types';
+import { formatIstTime, parseDate } from '../../utils/dateUtils';
 
 interface ActivityChartProps {
   events: SecurityEvent[];
@@ -53,17 +54,15 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ events, loading = 
 
   // Sort events chronologically (oldest to newest for timeline chart)
   const sortedEvents = [...events].sort((a, b) => {
-    const tA = new Date(a.timestamp || a.created_at).getTime();
-    const tB = new Date(b.timestamp || b.created_at).getTime();
+    const tA = parseDate(a.timestamp || a.created_at)?.getTime() || 0;
+    const tB = parseDate(b.timestamp || b.created_at)?.getTime() || 0;
     return tA - tB;
   });
 
   sortedEvents.forEach((ev) => {
-    const date = new Date(ev.timestamp || ev.created_at);
-    const hours = String(date.getUTCHours()).padStart(2, '0');
-    const minutes = String(date.getUTCMinutes()).padStart(2, '0');
-    const seconds = String(date.getUTCSeconds()).padStart(2, '0');
-    const key = `${hours}:${minutes}:${seconds}`;
+    const date = parseDate(ev.timestamp || ev.created_at);
+    if (!date) return;
+    const key = formatIstTime(date, { includeSeconds: true, includeSuffix: false });
 
     const existing = bucketMap.get(key) || {
       timeLabel: key,
@@ -96,7 +95,7 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ events, loading = 
             </h2>
           </div>
           <p className="text-xs text-[#71717A] mt-0.5">
-            Derived from actual event timestamps ({events.length} sample records)
+            Derived from actual event timestamps ({events.length} sample records, IST)
           </p>
         </div>
 
@@ -149,7 +148,7 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ events, loading = 
                   return (
                     <div className="rounded-lg border border-[#E4E4E7] bg-white p-3 shadow-lg">
                       <p className="text-[11px] font-mono text-[#71717A] font-medium mb-1.5">
-                        UTC: {label}
+                        IST: {label}
                       </p>
                       <div className="space-y-1 text-xs">
                         <div className="flex items-center justify-between gap-4 text-[#18181B]">

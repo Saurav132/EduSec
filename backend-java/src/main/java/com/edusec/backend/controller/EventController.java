@@ -21,15 +21,6 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/v1/events")
-@CrossOrigin(
-    origins = {
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000"
-    },
-    exposedHeaders = {"X-Total-Count"}
-)
 public class EventController {
 
     private final SecurityEventService service;

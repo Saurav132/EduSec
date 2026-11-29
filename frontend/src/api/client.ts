@@ -3,9 +3,8 @@
  */
 
 import type { Alert, DetectionRunSummary, HealthResponse, SecurityEvent } from '../types';
+import { API_BASE_URL, getAuthHeaders } from './config';
 import { incidentsApi } from './incidentsApi';
-
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
 
 export class ApiError extends Error {
   public status: number;
@@ -29,6 +28,7 @@ async function fetchJson<T>(
       ...options,
       headers: {
         'Content-Type': 'application/json',
+        ...getAuthHeaders(),
         ...(options.headers || {}),
       },
     });
@@ -67,6 +67,20 @@ export const apiClient = {
    */
   async getHealth(): Promise<HealthResponse> {
     const { data } = await fetchJson<HealthResponse>('/api/v1/health');
+    return data;
+  },
+
+  /**
+   * Verify an administrative or analyst key
+   */
+  async verifyAuth(key: string): Promise<{ authenticated: boolean; role: string | null; message: string }> {
+    const { data } = await fetchJson<{ authenticated: boolean; role: string | null; message: string }>(
+      '/api/v1/auth/verify',
+      {
+        method: 'POST',
+        body: JSON.stringify({ key }),
+      }
+    );
     return data;
   },
 
@@ -151,8 +165,7 @@ export const apiClient = {
   },
 
   /**
-   * Phase 6: Incidents API
+   * Incidents API
    */
   incidents: incidentsApi,
 };
-

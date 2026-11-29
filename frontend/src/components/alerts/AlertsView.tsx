@@ -15,6 +15,7 @@ import type { Alert } from '../../types';
 import { SeverityBadge } from '../common/SeverityBadge';
 import { StatusBadge } from '../common/StatusBadge';
 import { AlertDetailDrawer } from './AlertDetailDrawer';
+import { formatIstDateTime, parseDate } from '../../utils/dateUtils';
 
 interface AlertsViewProps {
   alerts: Alert[];
@@ -302,15 +303,15 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                   <th className="py-3 px-4 font-medium">Rule & Title</th>
                   <th className="py-3 px-4 font-medium">Status</th>
                   <th className="py-3 px-4 font-medium">Evidence Summary</th>
-                  <th className="py-3 px-4 font-medium">Detected (UTC)</th>
+                  <th className="py-3 px-4 font-medium">Detected (IST)</th>
                   <th className="py-3 px-4 text-right font-medium">Inspect</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E4E7]">
                 {displayedAlerts.map((alert) => {
-                  const alertDate = new Date(alert.created_at);
-                  const formattedUtc = alertDate.toUTCString().replace('GMT', 'UTC');
-                  const formattedLocal = alertDate.toLocaleString();
+                  const alertDate = parseDate(alert.created_at);
+                  const formattedIst = formatIstDateTime(alertDate);
+                  const formattedUtc = alertDate ? alertDate.toUTCString().replace('GMT', 'UTC') : '—';
 
                   const evidenceKeys = Object.entries(alert.evidence || {});
                   const evidenceSnippet = evidenceKeys
@@ -354,9 +355,9 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                       </td>
                       <td
                         className="py-3 px-4 font-mono text-[11px] text-[#71717A] cursor-help"
-                        title={`Local Time: ${formattedLocal}`}
+                        title={`UTC: ${formattedUtc}`}
                       >
-                        {formattedUtc}
+                        {formattedIst}
                       </td>
                       <td className="py-3 px-4 text-right">
                         <button

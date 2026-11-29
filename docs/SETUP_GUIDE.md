@@ -101,7 +101,11 @@ Example template: `backend-java/src/main/resources/application.properties.exampl
 | Variable | Property Key | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `PORT` | `server.port` | `8080` | HTTP port for REST APIs |
-| `EDUSEC_DB_URL` | `spring.datasource.url` | `jdbc:sqlite:data/edusec.db` | SQLite JDBC connection URL |
+| `EDUSEC_DB_URL` | `spring.datasource.url` | `jdbc:sqlite:data/edusec.db` | SQLite/PostgreSQL JDBC connection URL |
+| `EDUSEC_DB_USERNAME` | `spring.datasource.username` | `""` | Database username (required for PostgreSQL) |
+| `EDUSEC_DB_PASSWORD` | `spring.datasource.password` | `""` | Database password (required for PostgreSQL) |
+| `EDUSEC_DB_POOL_SIZE` | `spring.datasource.hikari.maximum-pool-size` | `3` | Connection pool size (tuned for 0.1 vCPU / 512MB) |
+| `SPRING_FLYWAY_ENABLED` | `spring.flyway.enabled` | `false` | **MANDATORY FOR POSTGRESQL**: Must be set to `true` to execute migrations |
 | `EDUSEC_CORS_ALLOWED_ORIGINS` | `edusec.cors.allowed-origins` | `http://localhost:5173,...` | Comma-delimited CORS origins |
 
 ### Frontend Configuration

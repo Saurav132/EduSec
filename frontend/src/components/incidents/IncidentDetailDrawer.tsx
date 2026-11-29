@@ -16,6 +16,7 @@ import { SeverityBadge } from '../common/SeverityBadge';
 import { IncidentStatusBadge } from './IncidentStatusBadge';
 import { LinkedAlertsSection } from './LinkedAlertsSection';
 import { IncidentTimeline } from './IncidentTimeline';
+import { formatIstDateTime } from '../../utils/dateUtils';
 
 interface IncidentDetailDrawerProps {
   incidentId: string | null;
@@ -139,6 +140,8 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
       if (onIncidentUpdated) {
         onIncidentUpdated(fresh);
       }
+    } catch (err) {
+      setError((err as Error).message || 'Failed to add note.');
     } finally {
       setAddingNote(false);
     }
@@ -238,11 +241,10 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                           }
                           setTargetStatus(st);
                         }}
-                        className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs text-left transition ${
-                          st === incident.status
+                        className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-xs text-left transition ${st === incident.status
                             ? 'bg-zinc-100 font-semibold text-[#71717A] cursor-default'
                             : 'hover:bg-zinc-50 text-[#18181B]'
-                        }`}
+                          }`}
                       >
                         <span className="capitalize">{st}</span>
                         {st === incident.status && <span className="text-[10px] text-[#71717A]">Active</span>}
@@ -325,15 +327,15 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                     </p>
                   </div>
                   <div>
-                    <span className="text-[10px] font-semibold text-[#71717A] uppercase">Created</span>
+                    <span className="text-[10px] font-semibold text-[#71717A] uppercase">Created (IST)</span>
                     <p className="mt-0.5 font-mono text-[11px] text-[#18181B]">
-                      {new Date(incident.created_at).toLocaleString()}
+                      {formatIstDateTime(incident.created_at)}
                     </p>
                   </div>
                   <div>
-                    <span className="text-[10px] font-semibold text-[#71717A] uppercase">Last Updated</span>
+                    <span className="text-[10px] font-semibold text-[#71717A] uppercase">Last Updated (IST)</span>
                     <p className="mt-0.5 font-mono text-[11px] text-[#18181B]">
-                      {new Date(incident.updated_at).toLocaleString()}
+                      {formatIstDateTime(incident.updated_at)}
                     </p>
                   </div>
                 </div>
@@ -344,11 +346,10 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveSection('evidence')}
-                  className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
-                    activeSection === 'evidence'
+                  className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${activeSection === 'evidence'
                       ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B]'
                       : 'text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]'
-                  }`}
+                    }`}
                 >
                   <Layers className="h-3.5 w-3.5 text-[#A16207]" />
                   <span>Linked Alerts & Evidence ({incident.alert_ids.length})</span>
@@ -357,11 +358,10 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveSection('timeline')}
-                  className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
-                    activeSection === 'timeline'
+                  className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${activeSection === 'timeline'
                       ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B]'
                       : 'text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]'
-                  }`}
+                    }`}
                 >
                   <Clock className="h-3.5 w-3.5 text-[#A16207]" />
                   <span>Timeline & Notes ({incident.notes.length})</span>

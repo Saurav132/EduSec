@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 
 import type { IncidentNote, IncidentTimelineEntry } from '../../types';
+import { formatIstDateTime } from '../../utils/dateUtils';
 
 interface IncidentTimelineProps {
   timeline: IncidentTimelineEntry[];
@@ -59,11 +60,10 @@ export const IncidentTimeline: React.FC<IncidentTimelineProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('timeline')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-              activeTab === 'timeline'
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${activeTab === 'timeline'
                 ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B]'
                 : 'text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]'
-            }`}
+              }`}
           >
             <Activity className="h-3.5 w-3.5 text-[#A16207]" />
             <span>Activity Trail ({timeline.length})</span>
@@ -72,11 +72,10 @@ export const IncidentTimeline: React.FC<IncidentTimelineProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('notes')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-              activeTab === 'notes'
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${activeTab === 'notes'
                 ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B]'
                 : 'text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]'
-            }`}
+              }`}
           >
             <MessageSquare className="h-3.5 w-3.5 text-[#A16207]" />
             <span>Analyst Notes ({notes.length})</span>
@@ -101,7 +100,7 @@ export const IncidentTimeline: React.FC<IncidentTimelineProps> = ({
                   <div className="flex flex-wrap items-baseline gap-2">
                     <span className="text-xs font-semibold text-[#18181B]">{entry.action}</span>
                     <span className="font-mono text-[10px] text-[#71717A]">
-                      {new Date(entry.timestamp).toLocaleString()}
+                      {formatIstDateTime(entry.timestamp)}
                     </span>
                   </div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#71717A]">
@@ -140,7 +139,7 @@ export const IncidentTimeline: React.FC<IncidentTimelineProps> = ({
                       <span>{note.author}</span>
                     </div>
                     <span className="font-mono text-[10px] text-[#71717A]">
-                      {new Date(note.created_at).toLocaleString()}
+                      {formatIstDateTime(note.created_at)}
                     </span>
                   </div>
                   <p className="mt-2 text-xs text-[#18181B] whitespace-pre-wrap leading-relaxed">

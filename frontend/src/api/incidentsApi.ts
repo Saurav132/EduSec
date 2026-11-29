@@ -15,8 +15,7 @@ import type {
   UpdateIncidentStatusInput,
 } from '../types';
 import { ApiError } from './client';
-
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
+import { API_BASE_URL, getAuthHeaders } from './config';
 
 async function parseErrorResponse(res: Response, fallbackMessage: string): Promise<never> {
   let errorMessage = fallbackMessage;
@@ -65,7 +64,10 @@ export const incidentsApi = {
 
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/incidents${queryStr}`, {
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
       });
 
       if (!res.ok) {
@@ -103,7 +105,10 @@ export const incidentsApi = {
   async getIncidentById(id: string): Promise<Incident> {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/incidents/${encodeURIComponent(id)}`, {
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
       });
 
       if (!res.ok) {
@@ -132,13 +137,16 @@ export const incidentsApi = {
   },
 
   /**
-   * Create a new incident on Java backend
+   * Create a new incident on Java backend (requires Admin authentication)
    */
   async createIncident(input: CreateIncidentInput): Promise<Incident> {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/incidents`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
         body: JSON.stringify(input),
       });
 
@@ -165,7 +173,7 @@ export const incidentsApi = {
   },
 
   /**
-   * Update incident status on Java backend
+   * Update incident status on Java backend (requires Admin authentication)
    */
   async updateIncidentStatus(
     id: string,
@@ -174,7 +182,10 @@ export const incidentsApi = {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/incidents/${encodeURIComponent(id)}/status`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
         body: JSON.stringify(input),
       });
 
@@ -201,7 +212,7 @@ export const incidentsApi = {
   },
 
   /**
-   * Add an investigation note on Java backend
+   * Add an investigation note on Java backend (requires Admin authentication)
    */
   async addIncidentNote(
     id: string,
@@ -210,7 +221,10 @@ export const incidentsApi = {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/incidents/${encodeURIComponent(id)}/notes`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
         body: JSON.stringify(input),
       });
 
@@ -230,13 +244,16 @@ export const incidentsApi = {
   },
 
   /**
-   * Link additional alerts to an existing incident
+   * Link additional alerts to an existing incident (requires Admin authentication)
    */
   async linkAlerts(id: string, alertIds: string[]): Promise<Incident> {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/incidents/${encodeURIComponent(id)}/alerts`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
         body: JSON.stringify({ alert_ids: alertIds }),
       });
 

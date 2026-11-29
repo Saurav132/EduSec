@@ -17,6 +17,7 @@ import { OutcomeBadge } from '../common/OutcomeBadge';
 import { StatusBadge } from '../common/StatusBadge';
 import { ActivityChart } from './ActivityChart';
 import { SeverityDistributionChart } from './SeverityDistributionChart';
+import { formatIstDateTime, formatIstTime } from '../../utils/dateUtils';
 
 interface OverviewViewProps {
   totalEvents: number | null;
@@ -188,7 +189,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     <th className="pb-2.5 font-medium">Severity</th>
                     <th className="pb-2.5 font-medium">Rule & Title</th>
                     <th className="pb-2.5 font-medium">Status</th>
-                    <th className="pb-2.5 font-medium">Time (UTC)</th>
+                    <th className="pb-2.5 font-medium">Time (IST)</th>
                     <th className="pb-2.5 text-right font-medium">Action</th>
                   </tr>
                 </thead>
@@ -208,12 +209,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       <td className="py-2.5">
                         <StatusBadge status={alert.status} />
                       </td>
-                      <td className="py-2.5 font-mono text-[11px] text-[#71717A]">
-                        {new Date(alert.created_at).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })}
+                      <td
+                        className="py-2.5 font-mono text-[11px] text-[#71717A] cursor-help"
+                        title={formatIstDateTime(alert.created_at)}
+                      >
+                        {formatIstTime(alert.created_at)}
                       </td>
                       <td className="py-2.5 text-right">
                         {onSelectAlert && (
@@ -275,7 +275,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     <th className="pb-2.5 font-medium">Outcome</th>
                     <th className="pb-2.5 font-medium">Type</th>
                     <th className="pb-2.5 font-medium">User / Source</th>
-                    <th className="pb-2.5 font-medium">Time (UTC)</th>
+                    <th className="pb-2.5 font-medium">Time (IST)</th>
                     <th className="pb-2.5 text-right font-medium">Action</th>
                   </tr>
                 </thead>
@@ -295,12 +295,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         <div className="font-medium text-[#18181B]">{event.username || '—'}</div>
                         <div className="font-mono text-[10px] text-[#71717A]">{event.source_ip || '—'}</div>
                       </td>
-                      <td className="py-2.5 font-mono text-[11px] text-[#71717A]">
-                        {new Date(event.timestamp || event.created_at).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })}
+                      <td
+                        className="py-2.5 font-mono text-[11px] text-[#71717A] cursor-help"
+                        title={formatIstDateTime(event.timestamp || event.created_at)}
+                      >
+                        {formatIstTime(event.timestamp || event.created_at)}
                       </td>
                       <td className="py-2.5 text-right">
                         {onSelectEvent && (

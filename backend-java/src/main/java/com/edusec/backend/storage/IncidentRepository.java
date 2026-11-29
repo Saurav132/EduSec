@@ -187,8 +187,13 @@ public class IncidentRepository {
         }
     }
 
+    /**
+     * Links an alert to an incident idempotently.
+     * Uses PostgreSQL/SQLite dual-dialect UPSERT syntax ("ON CONFLICT (incident_id, alert_id) DO NOTHING"),
+     * which is supported natively by PostgreSQL 9.5+ and SQLite 3.24.0+ (vendor extension, not ANSI SQL).
+     */
     public void insertAlertLink(String incidentId, String alertId, Instant linkedAt) {
-        String sql = "INSERT OR IGNORE INTO incident_alerts (incident_id, alert_id, linked_at) VALUES (?, ?, ?);";
+        String sql = "INSERT INTO incident_alerts (incident_id, alert_id, linked_at) VALUES (?, ?, ?) ON CONFLICT (incident_id, alert_id) DO NOTHING;";
         try {
             jdbcTemplate.update(sql, incidentId, alertId, DateTimeUtil.toUtcIsoString(linkedAt));
         } catch (DataAccessException e) {

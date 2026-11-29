@@ -51,3 +51,4 @@ Thumbs.db
 # Local database backups
 backups/
 **/data/backups/
+frontend/.env.pre-neon-local

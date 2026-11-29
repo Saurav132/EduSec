@@ -1,21 +1,86 @@
+# =============================================================================
 # EduSec Backend Configuration Example
-# Copy this file to application.properties or set the corresponding environment variables.
+# Copy this file to application.properties or configure corresponding environment variables.
+# =============================================================================
 
 spring.application.name=backend
-server.port=8080
+server.port=${PORT:8080}
+server.shutdown=graceful
+spring.lifecycle.timeout-per-shutdown-phase=20s
 
-# SQLite Database Configuration
-# Override via EDUSEC_DB_URL
-spring.datasource.url=jdbc:sqlite:data/edusec.db
-spring.datasource.driver-class-name=org.sqlite.JDBC
-spring.datasource.hikari.maximum-pool-size=1
-spring.datasource.hikari.connection-init-sql=PRAGMA foreign_keys = ON;
+# -----------------------------------------------------------------------------
+# Database Configuration (Dual Database: SQLite default, PostgreSQL production)
+# -----------------------------------------------------------------------------
+# Default Mode: Local SQLite database (Zero configuration required)
+# spring.datasource.url=jdbc:sqlite:data/edusec.db
+#
+# Production Mode: PostgreSQL / Neon Cloud Database
+# All four environment variables below are MANDATORY when connecting to PostgreSQL:
+# 1. EDUSEC_DB_URL=jdbc:postgresql://<host>:<port>/<database>?sslmode=require
+# 2. EDUSEC_DB_USERNAME=<db-username>
+# 3. EDUSEC_DB_PASSWORD=<db-password>
+# 4. SPRING_FLYWAY_ENABLED=true
+#
+# CRITICAL DEPLOYMENT REQUIREMENT:
+# SPRING_FLYWAY_ENABLED=true MUST be set alongside EDUSEC_DB_URL.
+# If omitted, Flyway remains disabled by default, DatabaseInitializer skips
+# non-SQLite DDL, and PostgreSQL will start without its 6 schema tables.
+#
+spring.datasource.url=${EDUSEC_DB_URL:jdbc:sqlite:data/edusec.db}
+spring.datasource.username=${EDUSEC_DB_USERNAME:}
+spring.datasource.password=${EDUSEC_DB_PASSWORD:}
+spring.datasource.hikari.maximum-pool-size=${EDUSEC_DB_POOL_SIZE:3}
+spring.datasource.hikari.minimum-idle=1
+spring.datasource.hikari.idle-timeout=120000
+spring.datasource.hikari.max-lifetime=300000
+spring.datasource.hikari.connection-timeout=30000
 
-# CORS Allowed Origins (Comma-delimited with safe localhost defaults)
-# Override via EDUSEC_CORS_ALLOWED_ORIGINS
-edusec.cors.allowed-origins=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,http://127.0.0.1:3000
+# Flyway Schema Migrations
+# Default: false (preserves SQLite startup without Flyway intervention).
+# Set to 'true' (SPRING_FLYWAY_ENABLED=true) for PostgreSQL deployments.
+spring.flyway.enabled=${SPRING_FLYWAY_ENABLED:false}
 
+# -----------------------------------------------------------------------------
+# Embedded Tomcat Server Concurrency Tuning (Optimized for low vCPU / memory)
+# -----------------------------------------------------------------------------
+server.tomcat.threads.max=10
+server.tomcat.threads.min-spare=2
+server.tomcat.accept-count=25
+server.tomcat.max-connections=50
+
+# -----------------------------------------------------------------------------
+# CORS Allowed Origins (Comma-delimited list of trusted client origins)
+# -----------------------------------------------------------------------------
+# Override in production via EDUSEC_CORS_ALLOWED_ORIGINS
+edusec.cors.allowed-origins=${EDUSEC_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,http://127.0.0.1:3000}
+
+# -----------------------------------------------------------------------------
+# Reverse Proxy & Network Identity Configuration
+# -----------------------------------------------------------------------------
+# Comma-separated list of trusted upstream reverse-proxy IP addresses or CIDR subnets
+# e.g., EDUSEC_TRUSTED_PROXIES=127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+edusec.security.proxy.trusted-proxies=${EDUSEC_TRUSTED_PROXIES:127.0.0.1,::1}
+
+# -----------------------------------------------------------------------------
+# Authentication & Access Control
+# -----------------------------------------------------------------------------
+# Set to false to disable authentication in isolated local development
+edusec.auth.enabled=${EDUSEC_AUTH_ENABLED:true}
+
+# Secret token for administrative SOC analyst operations (create/update incidents, run detections)
+# In production, set a strong, random 256-bit token via EDUSEC_AUTH_ADMIN_KEY
+edusec.auth.admin-key=${EDUSEC_AUTH_ADMIN_KEY:}
+
+# Dedicated secret token for automated event ingestion collectors (optional; falls back to admin key)
+edusec.auth.ingest-key=${EDUSEC_AUTH_INGEST_KEY:}
+
+# Public Demo Mode: If true, allows unauthenticated read-only inspection of demo events/alerts/incidents.
+# Defaults to true for academic demonstration prototypes. Set to false for private SOC operations.
+edusec.auth.public-demo-mode=${EDUSEC_PUBLIC_DEMO_MODE:true}
+
+# -----------------------------------------------------------------------------
 # Security & Error Response Hardening
+# -----------------------------------------------------------------------------
 server.error.include-stacktrace=never
 server.error.include-message=never
 
@@ -23,3 +88,9 @@ server.error.include-message=never
 spring.servlet.multipart.max-file-size=5MB
 spring.servlet.multipart.max-request-size=5MB
 server.tomcat.max-http-form-post-size=5MB
+
+# -----------------------------------------------------------------------------
+# Automatic SIEM Detection Engine
+# -----------------------------------------------------------------------------
+edusec.detection.auto-enabled=${EDUSEC_DETECTION_AUTO_ENABLED:true}
+edusec.detection.auto-interval-ms=${EDUSEC_DETECTION_AUTO_INTERVAL_MS:5000}

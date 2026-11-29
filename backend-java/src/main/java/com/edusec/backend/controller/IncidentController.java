@@ -27,23 +27,6 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/v1/incidents")
-@CrossOrigin(
-    origins = {
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000"
-    },
-    methods = {
-        RequestMethod.GET,
-        RequestMethod.POST,
-        RequestMethod.PATCH,
-        RequestMethod.PUT,
-        RequestMethod.DELETE,
-        RequestMethod.OPTIONS
-    },
-    exposedHeaders = {"X-Total-Count"}
-)
 public class IncidentController {
 
     private final IncidentService incidentService;

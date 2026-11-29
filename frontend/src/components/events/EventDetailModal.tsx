@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Copy, Check, Terminal, Clock, Shield, Monitor, User, Globe } from 'lucide-react';
 import type { SecurityEvent } from '../../types';
 import { OutcomeBadge } from '../common/OutcomeBadge';
+import { formatIstDateTime, parseDate } from '../../utils/dateUtils';
 
 interface EventDetailModalProps {
   event: SecurityEvent | null;
@@ -19,8 +20,11 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({ event, onClo
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const localTime = new Date(event.timestamp || event.created_at).toLocaleString();
-  const utcTime = new Date(event.timestamp || event.created_at).toUTCString();
+  const evDate = parseDate(event.timestamp || event.created_at);
+  const istTime = formatIstDateTime(evDate);
+  const utcTime = evDate ? evDate.toUTCString().replace('GMT', 'UTC') : '—';
+  const ingestedIst = formatIstDateTime(event.created_at);
+  const ingestedUtc = parseDate(event.created_at)?.toUTCString().replace('GMT', 'UTC') || '—';
 
   return (
     <div
@@ -124,20 +128,24 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({ event, onClo
           <div className="rounded-lg border border-[#E4E4E7] bg-zinc-50 p-4 text-xs space-y-2">
             <div className="flex items-center gap-2 text-[#71717A] font-semibold uppercase text-[10px] tracking-wider">
               <Clock className="h-3.5 w-3.5 text-[#A16207]" />
-              <span>Timestamps</span>
+              <span>Timestamps (IST / Asia/Kolkata)</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[#18181B]">
+              <div>
+                <span className="text-[#71717A]">Event Time (IST): </span>
+                <span className="font-mono font-medium">{istTime}</span>
+              </div>
               <div>
                 <span className="text-[#71717A]">Event Time (UTC): </span>
                 <span className="font-mono font-medium">{utcTime}</span>
               </div>
               <div>
-                <span className="text-[#71717A]">Local Browser Time: </span>
-                <span className="font-mono font-medium">{localTime}</span>
+                <span className="text-[#71717A]">Ingested At (IST): </span>
+                <span className="font-mono font-medium">{ingestedIst}</span>
               </div>
               <div>
-                <span className="text-[#71717A]">Ingested At: </span>
-                <span className="font-mono font-medium">{new Date(event.created_at).toUTCString()}</span>
+                <span className="text-[#71717A]">Ingested At (UTC): </span>
+                <span className="font-mono font-medium">{ingestedUtc}</span>
               </div>
             </div>
           </div>

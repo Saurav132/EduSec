@@ -28,14 +28,43 @@ public class DatabaseInitializer implements InitializingBean {
     @Value("${spring.datasource.url:jdbc:sqlite:data/edusec.db}")
     private String datasourceUrl;
 
+    @Value("${spring.flyway.enabled:false}")
+    private boolean flywayEnabled;
+
     public DatabaseInitializer(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        ensureDatabaseDirectoryExists();
-        initializeSchema();
+        String trimmedUrl = datasourceUrl != null ? datasourceUrl.trim() : "";
+        if (trimmedUrl.startsWith("jdbc:sqlite:")) {
+            ensureDatabaseDirectoryExists();
+            initializeSchema();
+        } else if (trimmedUrl.toLowerCase(java.util.Locale.ROOT).startsWith("jdbc:postgresql:")) {
+            if (!flywayEnabled) {
+                String errorMsg = String.format(
+                    "Invalid Database Configuration: PostgreSQL datasource detected ('%s') but Flyway migrations are disabled (spring.flyway.enabled=false). " +
+                    "To prevent starting against an uninitialized schema, set SPRING_FLYWAY_ENABLED=true in the deployment environment.",
+                    datasourceUrl
+                );
+                log.error(errorMsg);
+                throw new IllegalStateException(errorMsg);
+            }
+            log.info("PostgreSQL datasource detected with Flyway enabled. Skipping SQLite schema initializer in favor of Flyway migrations.");
+        } else {
+            log.info("Non-SQLite datasource detected ({}); skipping SQLite schema initializer in favor of Flyway.", datasourceUrl);
+        }
+    }
+
+    /* package-private for test verification */
+    void setDatasourceUrl(String datasourceUrl) {
+        this.datasourceUrl = datasourceUrl;
+    }
+
+    /* package-private for test verification */
+    void setFlywayEnabled(boolean flywayEnabled) {
+        this.flywayEnabled = flywayEnabled;
     }
 
     private void ensureDatabaseDirectoryExists() {

@@ -19,6 +19,7 @@ import { SeverityBadge } from '../common/SeverityBadge';
 import { IncidentStatusBadge } from './IncidentStatusBadge';
 import { IncidentDetailDrawer } from './IncidentDetailDrawer';
 import { CreateIncidentModal } from './CreateIncidentModal';
+import { formatIstDateTime, formatIstDate } from '../../utils/dateUtils';
 
 interface IncidentsViewProps {
   incidents: Incident[];
@@ -325,7 +326,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                   Assignee
                 </th>
                 <th scope="col" className="px-4 py-3.5">
-                  Last Updated
+                  Last Updated (IST)
                 </th>
 
                 <th scope="col" className="px-5 py-3.5 text-right">
@@ -442,13 +443,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="font-mono text-[11px] font-medium text-[#18181B]">
-                        {new Date(inc.updated_at).toLocaleDateString()}{' '}
-                        <span className="text-[10px] text-[#71717A]">
-                          {new Date(inc.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
+                        {formatIstDateTime(inc.updated_at)}
                       </div>
                       <div className="font-mono text-[10px] text-[#71717A]">
-                        Created: {new Date(inc.created_at).toLocaleDateString()}
+                        Created: {formatIstDate(inc.created_at)}
                       </div>
                     </td>
 

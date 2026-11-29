@@ -13,12 +13,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -145,12 +148,19 @@ public class SecurityEventRepository {
     public boolean isDatabaseReady() {
         try {
             jdbcTemplate.queryForObject("SELECT 1;", Integer.class);
-            List<String> tables = jdbcTemplate.query(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('security_events', 'alerts');",
-                (rs, rowNum) -> rs.getString("name")
-            );
-            Set<String> tableSet = new HashSet<>(tables);
-            return tableSet.contains("security_events") && tableSet.contains("alerts");
+            return Boolean.TRUE.equals(jdbcTemplate.execute((Connection conn) -> {
+                DatabaseMetaData meta = conn.getMetaData();
+                Set<String> existing = new HashSet<>();
+                try (ResultSet rs = meta.getTables(conn.getCatalog(), null, "%", new String[]{"TABLE"})) {
+                    while (rs.next()) {
+                        String name = rs.getString("TABLE_NAME");
+                        if (name != null) {
+                            existing.add(name.toLowerCase(Locale.ROOT));
+                        }
+                    }
+                }
+                return existing.contains("security_events") && existing.contains("alerts");
+            }));
         } catch (Exception e) {
             log.warn("Database readiness check failed: {}", e.getMessage());
             return false;

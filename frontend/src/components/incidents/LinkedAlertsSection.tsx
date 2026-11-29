@@ -14,6 +14,7 @@ import type { Alert } from '../../types';
 import { apiClient } from '../../api/client';
 import { SeverityBadge } from '../common/SeverityBadge';
 import { StatusBadge } from '../common/StatusBadge';
+import { formatIstDateTime, parseDate } from '../../utils/dateUtils';
 
 interface LinkedAlertsSectionProps {
   alertIds: string[];
@@ -149,9 +150,9 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
                   <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] text-[#71717A]">
                     <span>ID: {alert.id.slice(0, 13)}...</span>
                     <span>•</span>
-                    <span>UTC: {new Date(alert.created_at).toUTCString()}</span>
+                    <span>IST: {formatIstDateTime(alert.created_at)}</span>
                     <span>•</span>
-                    <span>Local: {new Date(alert.created_at).toLocaleString()}</span>
+                    <span>UTC: {parseDate(alert.created_at)?.toUTCString().replace('GMT', 'UTC') || '—'}</span>
                   </div>
                 </div>
               </div>

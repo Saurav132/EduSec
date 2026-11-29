@@ -55,6 +55,69 @@ public final class IpAddressValidator {
     }
 
     /**
+     * Checks whether an IP address matches an IP or CIDR subnet notation (e.g., 10.0.0.0/8, 127.0.0.1, ::1).
+     */
+    public static boolean isIpInCidr(String rawIp, String cidr) {
+        if (rawIp == null || cidr == null) {
+            return false;
+        }
+        String ipStr = rawIp.trim();
+        String cidrStr = cidr.trim();
+        if (cidrStr.isEmpty() || ipStr.isEmpty()) {
+            return false;
+        }
+        if (!cidrStr.contains("/")) {
+            try {
+                String normIp = validateAndNormalize(ipStr);
+                String normCidr = validateAndNormalize(cidrStr);
+                return normIp != null && normIp.equalsIgnoreCase(normCidr);
+            } catch (Exception e) {
+                return false;
+            }
+        }
+        try {
+            String[] parts = cidrStr.split("/", 2);
+            String baseIp = parts[0].trim();
+            int prefixLen = Integer.parseInt(parts[1].trim());
+
+            InetAddress targetAddr = InetAddress.getByName(ipStr);
+            InetAddress baseAddr = InetAddress.getByName(baseIp);
+
+            byte[] targetBytes = targetAddr.getAddress();
+            byte[] baseBytes = baseAddr.getAddress();
+
+            if (targetBytes.length != baseBytes.length) {
+                return false;
+            }
+
+            int maxBits = targetBytes.length * 8;
+            if (prefixLen < 0 || prefixLen > maxBits) {
+                return false;
+            }
+
+            int fullBytes = prefixLen / 8;
+            int remainingBits = prefixLen % 8;
+
+            for (int i = 0; i < fullBytes; i++) {
+                if (targetBytes[i] != baseBytes[i]) {
+                    return false;
+                }
+            }
+
+            if (remainingBits > 0) {
+                int mask = (0xFF << (8 - remainingBits)) & 0xFF;
+                if ((targetBytes[fullBytes] & mask) != (baseBytes[fullBytes] & mask)) {
+                    return false;
+                }
+            }
+
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
      * Formats 16-byte IPv6 address into RFC 5952 canonical string (lower-case, single :: for longest run of >=2 zeros).
      */
     private static String toRfc5952(byte[] bytes) {
