@@ -1,21 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   FolderKanban,
-  Clock,
   Copy,
   Check,
   ArrowRight,
   AlertCircle,
-  Layers,
 } from 'lucide-react';
 
-import type { Incident, IncidentStatus } from '../../types';
+import type { Alert, Incident, IncidentStatus, SecurityEvent } from '../../types';
 import { apiClient } from '../../api/client';
 import { SeverityBadge } from '../common/SeverityBadge';
 import { IncidentStatusBadge } from './IncidentStatusBadge';
-import { LinkedAlertsSection } from './LinkedAlertsSection';
-import { IncidentTimeline } from './IncidentTimeline';
+import {
+  IncidentExplanationSection,
+  type IncidentViewMode,
+} from './IncidentExplanationSection';
+import { buildIncidentExplanation } from '../../utils/incidentExplanation';
 import { formatIstDateTime } from '../../utils/dateUtils';
 
 interface IncidentDetailDrawerProps {
@@ -46,9 +47,16 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
 
   // Adding note state
   const [addingNote, setAddingNote] = useState<boolean>(false);
+  const [draftNoteContent, setDraftNoteContent] = useState<string>('');
 
-  // Active section tab
-  const [activeSection, setActiveSection] = useState<'evidence' | 'timeline'>('evidence');
+  // Simple vs. Technical view state (Simple Explanation is always the default)
+  const [viewMode, setViewMode] = useState<IncidentViewMode>('simple');
+
+  // Linked alerts and supporting events for explanation & technical details
+  const [linkedAlerts, setLinkedAlerts] = useState<Alert[]>([]);
+  const [unavailableAlertIds, setUnavailableAlertIds] = useState<string[]>([]);
+  const [supportingEvents, setSupportingEvents] = useState<SecurityEvent[]>([]);
+  const [loadingEvidence, setLoadingEvidence] = useState<boolean>(false);
 
   // Load incident details if not supplied or on ID change
   useEffect(() => {
@@ -86,6 +94,89 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
       isMounted = false;
     };
   }, [incidentId, initialIncident]);
+
+  // Fetch linked alerts and bounded supporting events whenever incident's alert_ids change
+  const alertIdsJson = JSON.stringify(incident?.alert_ids || []);
+
+  useEffect(() => {
+    let isMounted = true;
+    const alertIds: string[] = JSON.parse(alertIdsJson);
+
+    const fetchEvidence = async () => {
+      if (!incidentId || alertIds.length === 0) {
+        if (isMounted) {
+          setLinkedAlerts([]);
+          setUnavailableAlertIds([]);
+          setSupportingEvents([]);
+          setLoadingEvidence(false);
+        }
+        return;
+      }
+
+      setLoadingEvidence(true);
+      try {
+        const alertResults = await Promise.allSettled(
+          alertIds.map((id) => apiClient.getAlertById(id))
+        );
+
+        const loadedAlerts: Alert[] = [];
+        const failedIds: string[] = [];
+
+        alertResults.forEach((res, idx) => {
+          if (res.status === 'fulfilled') {
+            loadedAlerts.push(res.value);
+          } else {
+            failedIds.push(alertIds[idx]);
+          }
+        });
+
+        // Fetch bounded unique supporting events (for hostnames/asset_id and event timestamps)
+        const eventIdSet = new Set<string>();
+        for (const alert of loadedAlerts) {
+          for (const eid of alert.related_event_ids || []) {
+            if (eid && eventIdSet.size < 20) {
+              eventIdSet.add(eid);
+            }
+          }
+        }
+
+        const loadedEvents: SecurityEvent[] = [];
+        if (eventIdSet.size > 0) {
+          const eventResults = await Promise.allSettled(
+            Array.from(eventIdSet).map((eid) => apiClient.getEventById(eid))
+          );
+          for (const evRes of eventResults) {
+            if (evRes.status === 'fulfilled') {
+              loadedEvents.push(evRes.value);
+            }
+          }
+        }
+
+        if (isMounted) {
+          setLinkedAlerts(loadedAlerts);
+          setUnavailableAlertIds(failedIds);
+          setSupportingEvents(loadedEvents);
+        }
+      } finally {
+        if (isMounted) {
+          setLoadingEvidence(false);
+        }
+      }
+    };
+
+    fetchEvidence();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [incidentId, alertIdsJson]);
+
+  const explanation = useMemo(() => {
+    if (!incident) return null;
+    return buildIncidentExplanation(incident, linkedAlerts, supportingEvents, {
+      unavailableAlertIds,
+    });
+  }, [incident, linkedAlerts, supportingEvents, unavailableAlertIds]);
 
   // Keyboard escape listener
   useEffect(() => {
@@ -341,56 +432,22 @@ export const IncidentDetailDrawer: React.FC<IncidentDetailDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Sections Navigation Tabs */}
-              <div className="flex items-center gap-2 border-b border-[#E4E4E7] pb-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('evidence')}
-                  className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${activeSection === 'evidence'
-                      ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B]'
-                      : 'text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]'
-                    }`}
-                >
-                  <Layers className="h-3.5 w-3.5 text-[#A16207]" />
-                  <span>Linked Alerts & Evidence ({incident.alert_ids.length})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveSection('timeline')}
-                  className={`flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${activeSection === 'timeline'
-                      ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B]'
-                      : 'text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]'
-                    }`}
-                >
-                  <Clock className="h-3.5 w-3.5 text-[#A16207]" />
-                  <span>Timeline & Notes ({incident.notes.length})</span>
-                </button>
-              </div>
-
-              {/* Tab Section Content */}
-              {activeSection === 'evidence' ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between text-xs text-[#71717A]">
-                    <span>Correlated security alerts associated with this incident:</span>
-                    <span className="font-semibold text-[#18181B]">
-                      {incident.alert_ids.length} alert(s)
-                    </span>
-                  </div>
-                  <LinkedAlertsSection
-                    alertIds={incident.alert_ids}
-                    onOpenAlertInTab={onOpenAlertInTab}
-                  />
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <IncidentTimeline
-                    timeline={incident.timeline || []}
-                    notes={incident.notes || []}
-                    onAddNote={handleAddNote}
-                    addingNote={addingNote}
-                  />
-                </div>
+              {/* Incident Explanation & Technical Details */}
+              {explanation && (
+                <IncidentExplanationSection
+                  incident={incident}
+                  explanation={explanation}
+                  alerts={linkedAlerts}
+                  unavailableAlertIds={unavailableAlertIds}
+                  loadingEvidence={loadingEvidence}
+                  viewMode={viewMode}
+                  onViewModeChange={setViewMode}
+                  onOpenAlertInTab={onOpenAlertInTab}
+                  onAddNote={handleAddNote}
+                  addingNote={addingNote}
+                  draftNoteContent={draftNoteContent}
+                  onDraftNoteContentChange={setDraftNoteContent}
+                />
               )}
             </>
           )}

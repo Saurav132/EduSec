@@ -99,6 +99,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       {/* Incident Detail Drawer */}
       {selectedIncidentId && (
         <IncidentDetailDrawer
+          key={selectedIncidentId}
           incidentId={selectedIncidentId}
           initialIncident={activeIncident}
           onClose={() => onSelectIncidentId(null)}

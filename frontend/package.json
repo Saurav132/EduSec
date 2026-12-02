@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node -e \"const { createJiti } = require('./node_modules/jiti'); const jiti = createJiti(process.cwd() + '/test.js'); jiti('./src/utils/dateUtils.test.ts');\"",
+    "test": "node -e \"const { createJiti } = require('./node_modules/jiti'); const jiti = createJiti(process.cwd() + '/test.js', { jsx: true }); jiti('./src/utils/dateUtils.test.ts'); jiti('./src/utils/incidentExplanation.test.ts');\"",
     "preview": "vite preview"
   },
   "dependencies": {

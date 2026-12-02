@@ -18,25 +18,53 @@ import { formatIstDateTime, parseDate } from '../../utils/dateUtils';
 
 interface LinkedAlertsSectionProps {
   alertIds: string[];
+  preloadedAlerts?: Alert[];
+  unavailableAlertIds?: string[];
+  loadingOverride?: boolean;
   onOpenAlertInTab?: (alertId: string) => void;
+}
+
+function buildFallbackAlert(id: string): Alert {
+  return {
+    id,
+    rule_id: 'UNKNOWN',
+    title: `Linked Alert (${id.slice(0, 8)}...)`,
+    description: 'Detailed alert record not found on backend or in local session.',
+    severity: 'medium',
+    related_event_ids: [],
+    evidence: {},
+    fingerprint: null,
+    status: 'open',
+    created_at: new Date().toISOString(),
+  };
 }
 
 export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
   alertIds,
+  preloadedAlerts,
+  unavailableAlertIds = [],
+  loadingOverride,
   onOpenAlertInTab,
 }) => {
-  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const isPreloaded = preloadedAlerts !== undefined;
+  const [fetchedAlerts, setFetchedAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
-  const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
+  const [expandedAlertId, setExpandedAlertId] = useState<string | null>(() =>
+    preloadedAlerts && preloadedAlerts.length === 1 ? preloadedAlerts[0].id : null
+  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isPreloaded) {
+      return;
+    }
+
     let isMounted = true;
 
     const fetchLinkedAlerts = async () => {
       if (!alertIds || alertIds.length === 0) {
         if (isMounted) {
-          setAlerts([]);
+          setFetchedAlerts([]);
           setLoading(false);
         }
         return;
@@ -49,26 +77,13 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
             try {
               return await apiClient.getAlertById(id);
             } catch {
-              // Fallback placeholder if alert was deleted or not found
-              const fallback: Alert = {
-                id,
-                rule_id: 'UNKNOWN',
-                title: `Linked Alert (${id.slice(0, 8)}...)`,
-                description: 'Detailed alert record not found on backend or in local session.',
-                severity: 'medium',
-                related_event_ids: [],
-                evidence: {},
-                fingerprint: null,
-                status: 'open',
-                created_at: new Date().toISOString(),
-              };
-              return fallback;
+              return buildFallbackAlert(id);
             }
           })
         );
         if (isMounted) {
-          setAlerts(loaded);
-          // Auto expand first alert if only 1-2 alerts
+          setFetchedAlerts(loaded);
+          // Auto expand first alert if only 1 alert
           if (loaded.length === 1) {
             setExpandedAlertId(loaded[0].id);
           }
@@ -83,7 +98,18 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [alertIds]);
+  }, [alertIds, isPreloaded]);
+
+  const alerts = isPreloaded
+    ? [
+        ...preloadedAlerts,
+        ...unavailableAlertIds
+          .filter((id) => !preloadedAlerts.some((a) => a.id === id))
+          .map(buildFallbackAlert),
+      ]
+    : fetchedAlerts;
+
+  const effectiveLoading = isPreloaded ? Boolean(loadingOverride) : loading;
 
   const handleCopy = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
@@ -91,7 +117,7 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  if (loading) {
+  if (effectiveLoading) {
     return (
       <div className="space-y-3 py-4">
         <div className="h-14 animate-pulse rounded-lg border border-[#E4E4E7] bg-zinc-50" />

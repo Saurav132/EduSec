@@ -143,6 +143,14 @@ export const apiClient = {
   },
 
   /**
+   * Get single security event details by ID
+   */
+  async getEventById(eventId: string): Promise<SecurityEvent> {
+    const { data } = await fetchJson<SecurityEvent>(`/api/v1/events/${encodeURIComponent(eventId)}`);
+    return data;
+  },
+
+  /**
    * Run detection cycle over stored events
    */
   async runDetections(lookbackMinutes?: number): Promise<DetectionRunSummary> {

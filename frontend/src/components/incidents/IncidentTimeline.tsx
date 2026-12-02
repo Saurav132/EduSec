@@ -15,6 +15,8 @@ interface IncidentTimelineProps {
   notes: IncidentNote[];
   onAddNote: (content: string, author: string) => Promise<void>;
   addingNote: boolean;
+  draftNoteContent?: string;
+  onDraftNoteContentChange?: (content: string) => void;
 }
 
 export const IncidentTimeline: React.FC<IncidentTimelineProps> = ({
@@ -22,9 +24,19 @@ export const IncidentTimeline: React.FC<IncidentTimelineProps> = ({
   notes,
   onAddNote,
   addingNote,
+  draftNoteContent,
+  onDraftNoteContentChange,
 }) => {
   const [activeTab, setActiveTab] = useState<'timeline' | 'notes'>('timeline');
-  const [noteContent, setNoteContent] = useState('');
+  const [internalNoteContent, setInternalNoteContent] = useState('');
+  const noteContent = draftNoteContent !== undefined ? draftNoteContent : internalNoteContent;
+  const setNoteContent = (value: string) => {
+    if (onDraftNoteContentChange) {
+      onDraftNoteContentChange(value);
+    } else {
+      setInternalNoteContent(value);
+    }
+  };
   const [noteAuthor, setNoteAuthor] = useState('Security Analyst');
   const [validationError, setValidationError] = useState<string | null>(null);
 
