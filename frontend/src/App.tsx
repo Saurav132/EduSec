@@ -13,13 +13,33 @@ import { OverviewView } from './components/overview/OverviewView';
 import { EventsView } from './components/events/EventsView';
 import { AlertsView } from './components/alerts/AlertsView';
 import { IncidentsView } from './components/incidents/IncidentsView';
-import { AuthModal } from './components/common/AuthModal';
-import { getAdminKey } from './api/config';
+import { LoginView } from './components/auth/LoginView';
+import { useAuth } from './context/useAuth';
+import {
+  buildNavigationRelativeUrl,
+  readNavigationFromSearch,
+} from './utils/urlNavigation';
+import { AlertCircle, RefreshCw, Shield } from 'lucide-react';
 
 
 export const App: React.FC = () => {
-  // Navigation & UI state
-  const [currentTab, setCurrentTab] = useState<NavigationTab>('overview');
+  const {
+    status: authStatus,
+    username,
+    errorMessage: authErrorMessage,
+    login,
+    logout,
+    restoreSession,
+  } = useAuth();
+  const isAuthenticated = authStatus === 'authenticated';
+
+  // Navigation & UI state (supports browser refresh & direct ?tab=events&event=<id> URLs)
+  const [initialRoute] = useState(() =>
+    typeof window !== 'undefined'
+      ? readNavigationFromSearch(window.location.search)
+      : { tab: 'overview' as NavigationTab, eventId: null }
+  );
+  const [currentTab, setCurrentTab] = useState<NavigationTab>(initialRoute.tab);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   // Health state
@@ -44,7 +64,8 @@ export const App: React.FC = () => {
   const [eventsPageSize, setEventsPageSize] = useState<number>(50);
   const [eventsLoading, setEventsLoading] = useState<boolean>(false);
   const [eventsError, setEventsError] = useState<string | null>(null);
-  const [selectedEventModal, setSelectedEventModal] = useState<SecurityEvent | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(initialRoute.eventId);
+  const [selectedEventInitial, setSelectedEventInitial] = useState<SecurityEvent | null>(null);
 
   // Alerts Tab state
   const [alertsList, setAlertsList] = useState<Alert[]>([]);
@@ -80,21 +101,6 @@ export const App: React.FC = () => {
   // Phase 9: Auto-refresh state & polling guard
   const [autoRefreshEnabled, setAutoRefreshEnabled] = useState<boolean>(true);
   const isPollingRef = useRef<boolean>(false);
-
-  // Authentication Modal state
-  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
-  const [authRequiredAction, setAuthRequiredAction] = useState<string | undefined>(undefined);
-  const [authCallback, setAuthCallback] = useState<(() => void) | null>(null);
-
-  const executeWithAuth = (actionName: string, actionFn: () => void) => {
-    if (getAdminKey()) {
-      actionFn();
-    } else {
-      setAuthRequiredAction(actionName);
-      setAuthCallback(() => actionFn);
-      setAuthModalOpen(true);
-    }
-  };
 
   /**
    * Fetch health status
@@ -257,8 +263,72 @@ export const App: React.FC = () => {
     }
   }, [incidentsPage, incidentsPageSize, incidentsSeverityFilter, incidentsStatusFilter]);
 
-  // Initial load and periodic health poll
+  // Clear stale protected data whenever session becomes unauthenticated (not during initial loading)
   useEffect(() => {
+    if (isAuthenticated || authStatus === 'loading') {
+      return;
+    }
+    setHealth(null);
+    setBackendOnline(false);
+    setTotalEvents(null);
+    setTotalAlerts(null);
+    setOpenAlerts(null);
+    setCriticalAlerts(null);
+    setHighAlerts(null);
+    setRecentEvents([]);
+    setRecentAlerts([]);
+    setEventsList([]);
+    setEventsTotal(0);
+    setAlertsList([]);
+    setAlertsTotal(0);
+    setIncidentsList([]);
+    setIncidentsTotal(0);
+    setOpenIncidentsCount(0);
+    setSelectedEventId(null);
+    setSelectedEventInitial(null);
+    setSelectedAlertId(null);
+    setSelectedIncidentId(null);
+    setCreateIncidentModalOpen(false);
+    setEscalatePreselectedAlertIds([]);
+    setDetectionMessage(null);
+  }, [isAuthenticated, authStatus]);
+
+  // Synchronize URL query parameters for refresh/direct navigation & browser back/forward
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isAuthenticated) {
+      return;
+    }
+    const nextRelativeUrl = buildNavigationRelativeUrl(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash,
+      currentTab,
+      currentTab === 'events' ? selectedEventId : null
+    );
+    const currentRelativeUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextRelativeUrl !== currentRelativeUrl) {
+      window.history.pushState(null, '', nextRelativeUrl);
+    }
+  }, [isAuthenticated, currentTab, selectedEventId]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      const nextRoute = readNavigationFromSearch(window.location.search);
+      setCurrentTab(nextRoute.tab);
+      setSelectedEventId(nextRoute.eventId);
+      setSelectedEventInitial(null);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Initial load and periodic health poll (strictly gated on authenticated session)
+  useEffect(() => {
+    if (!isAuthenticated) {
+      return;
+    }
+
     checkHealth();
     fetchOverviewData();
     // Pre-fetch count for incidents badge
@@ -274,10 +344,13 @@ export const App: React.FC = () => {
 
     const healthInterval = setInterval(checkHealth, 15000);
     return () => clearInterval(healthInterval);
-  }, [checkHealth, fetchOverviewData]);
+  }, [isAuthenticated, checkHealth, fetchOverviewData]);
 
-  // Fetch data when switching tabs
+  // Fetch data when switching tabs (strictly gated on authenticated session)
   useEffect(() => {
+    if (!isAuthenticated) {
+      return;
+    }
     if (currentTab === 'events') {
       fetchEventsData();
     } else if (currentTab === 'alerts') {
@@ -285,11 +358,11 @@ export const App: React.FC = () => {
     } else if (currentTab === 'incidents') {
       fetchIncidentsData();
     }
-  }, [currentTab, fetchEventsData, fetchAlertsData, fetchIncidentsData]);
+  }, [isAuthenticated, currentTab, fetchEventsData, fetchAlertsData, fetchIncidentsData]);
 
   // Phase 9: 5-second auto-refresh for the active dashboard tab
   useEffect(() => {
-    if (!autoRefreshEnabled) {
+    if (!isAuthenticated || !autoRefreshEnabled) {
       return;
     }
 
@@ -373,6 +446,7 @@ export const App: React.FC = () => {
       }
     };
   }, [
+    isAuthenticated,
     autoRefreshEnabled,
     currentTab,
     fetchOverviewData,
@@ -385,13 +459,6 @@ export const App: React.FC = () => {
    * Trigger detection cycle
    */
   const handleRunDetection = async () => {
-    if (!getAdminKey()) {
-      executeWithAuth('Running SIEM Detection Engine', () => {
-        void handleRunDetection();
-      });
-      return;
-    }
-
     setRunningDetection(true);
     try {
       const summary = await apiClient.runDetections();
@@ -408,11 +475,7 @@ export const App: React.FC = () => {
       setTimeout(() => setDetectionMessage(null), 6000);
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
-      if (status === 401 || status === 403) {
-        executeWithAuth('Running SIEM Detection Engine', () => {
-          void handleRunDetection();
-        });
-      } else {
+      if (status !== 401) {
         setDetectionMessage(`Detection engine error: ${(err as Error).message}`);
         setTimeout(() => setDetectionMessage(null), 6000);
       }
@@ -509,6 +572,52 @@ export const App: React.FC = () => {
     },
   };
 
+  if (authStatus === 'loading') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAF8] px-4 text-[#18181B] antialiased">
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-[#E4E4E7] bg-white px-8 py-6 shadow-xs">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#FACC15] text-[#18181B] shadow-xs">
+            <Shield className="h-5 w-5 animate-pulse stroke-[2.5]" />
+          </div>
+          <p className="text-sm font-semibold text-[#18181B]">Verifying administrator session...</p>
+          <p className="text-xs text-[#71717A]">Connecting to EduSec security backend</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus === 'error') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAF8] px-4 text-[#18181B] antialiased">
+        <div className="w-full max-w-md rounded-xl border border-[#E4E4E7] bg-white p-6 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
+              <AlertCircle className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-sm font-semibold text-[#18181B]">Backend Service Unavailable</h1>
+              <p className="mt-1 text-xs text-[#71717A]">
+                {authErrorMessage || 'Could not reach the EduSec backend to verify session status.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void restoreSession()}
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg border border-[#EAB308] bg-[#FACC15] px-4 py-2 text-xs font-semibold text-[#18181B] hover:bg-[#EAB308] transition"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Retry Connection</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus !== 'authenticated') {
+    return <LoginView onLogin={login} initialMessage={authErrorMessage} />;
+  }
+
   return (
     <div className="flex min-h-screen bg-[#FAFAF8] text-[#18181B] antialiased selection:bg-[#FEF3C7] selection:text-[#18181B]">
       {/* Sidebar navigation */}
@@ -516,6 +625,13 @@ export const App: React.FC = () => {
         currentTab={currentTab}
         onTabChange={(tab) => {
           setCurrentTab(tab);
+          if (tab === 'events') {
+            setSelectedEventId(null);
+            setSelectedEventInitial(null);
+          }
+          if (tab === 'incidents') {
+            setSelectedIncidentId(null);
+          }
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         mobileOpen={mobileMenuOpen}
@@ -523,11 +639,8 @@ export const App: React.FC = () => {
         backendOnline={backendOnline}
         alertsCount={openAlerts ?? 0}
         incidentsCount={openIncidentsCount}
-        onOpenAuthModal={() => {
-          setAuthRequiredAction(undefined);
-          setAuthCallback(null);
-          setAuthModalOpen(true);
-        }}
+        username={username}
+        onLogout={logout}
       />
 
       {/* Main Content Area */}
@@ -544,11 +657,8 @@ export const App: React.FC = () => {
           runningDetection={runningDetection}
           autoRefreshEnabled={autoRefreshEnabled}
           onToggleAutoRefresh={() => setAutoRefreshEnabled((prev) => !prev)}
-          onOpenAuthModal={() => {
-            setAuthRequiredAction(undefined);
-            setAuthCallback(null);
-            setAuthModalOpen(true);
-          }}
+          username={username}
+          onLogout={logout}
         />
 
         {/* Global Feedback Banner for Detection Runs */}
@@ -583,7 +693,12 @@ export const App: React.FC = () => {
                   setCurrentTab(tab);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                onSelectEvent={(event) => setSelectedEventModal(event)}
+                onSelectEvent={(event) => {
+                  setSelectedEventInitial(event);
+                  setSelectedEventId(event.id);
+                  setCurrentTab('events');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 onSelectAlert={(alert) => {
                   setSelectedAlertId(alert.id);
                   setCurrentTab('alerts');
@@ -607,8 +722,12 @@ export const App: React.FC = () => {
                   setEventsPage(0);
                 }}
                 onRefresh={fetchEventsData}
-                selectedEvent={selectedEventModal}
-                onSelectEvent={(event) => setSelectedEventModal(event)}
+                selectedEventId={selectedEventId}
+                selectedEventInitial={selectedEventInitial}
+                onSelectEvent={(event) => {
+                  setSelectedEventInitial(event);
+                  setSelectedEventId(event ? event.id : null);
+                }}
               />
             )}
 
@@ -672,24 +791,6 @@ export const App: React.FC = () => {
           </div>
         </main>
       </div>
-
-      {/* Analyst Authentication Modal */}
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => {
-          setAuthModalOpen(false);
-          setAuthRequiredAction(undefined);
-          setAuthCallback(null);
-        }}
-        requiredAction={authRequiredAction}
-        onSuccess={() => {
-          if (authCallback) {
-            const cb = authCallback;
-            setAuthCallback(null);
-            cb();
-          }
-        }}
-      />
     </div>
 
   );

@@ -2,6 +2,7 @@ package com.edusec.backend.controller;
 
 import com.edusec.backend.dto.ErrorResponse;
 import com.edusec.backend.exception.AlertNotFoundException;
+import com.edusec.backend.exception.EventConflictException;
 import com.edusec.backend.exception.EventNotFoundException;
 import com.edusec.backend.exception.StorageException;
 import com.edusec.backend.exception.ValidationException;
@@ -45,6 +46,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({EventNotFoundException.class, AlertNotFoundException.class, IncidentNotFoundException.class})
     public ResponseEntity<ErrorResponse> handleNotFoundException(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
+            .body(new ErrorResponse(ex.getMessage()));
+    }
+
+    @ExceptionHandler(EventConflictException.class)
+    public ResponseEntity<ErrorResponse> handleEventConflictException(EventConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(new ErrorResponse(ex.getMessage()));
     }
 

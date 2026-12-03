@@ -13,13 +13,18 @@ from typing import Any, Dict, Optional
 logger = logging.getLogger("edusec.collector.checkpoint")
 
 
+DEFAULT_MAX_REJECTED_BYTES = 10 * 1024 * 1024  # 10 MiB bounded rotation for rejected_events.jsonl
+
+
 class CheckpointManager:
     """Manages reading and atomic writing of journal checkpoints."""
 
-    def __init__(self, state_file_path: str):
+    def __init__(self, state_file_path: str, max_rejected_bytes: int = DEFAULT_MAX_REJECTED_BYTES):
         self.state_file_path = os.path.abspath(os.path.expanduser(state_file_path))
         self.state_dir = os.path.dirname(self.state_file_path)
-        os.makedirs(self.state_dir, exist_ok=True)
+        self.rejected_events_file_path = os.path.join(self.state_dir, "rejected_events.jsonl")
+        self.max_rejected_bytes = max(1024, int(max_rejected_bytes))
+        os.makedirs(self.state_dir, mode=0o750, exist_ok=True)
 
     def load(self) -> Optional[Dict[str, Any]]:
         """
@@ -96,3 +101,46 @@ class CheckpointManager:
                     os.remove(temp_path)
                 except OSError:
                     pass
+
+    def _rotate_rejected_events_if_needed(self) -> None:
+        if not os.path.exists(self.rejected_events_file_path):
+            return
+        try:
+            if os.path.getsize(self.rejected_events_file_path) >= self.max_rejected_bytes:
+                rotated_path = f"{self.rejected_events_file_path}.1"
+                os.replace(self.rejected_events_file_path, rotated_path)
+                logger.info("Rotated oversized rejected_events file to %s", rotated_path)
+        except OSError as exc:
+            logger.warning("Failed to rotate rejected_events file %s: %s", self.rejected_events_file_path, exc)
+
+    def record_rejected_event(
+        self,
+        event: Dict[str, Any],
+        error: str,
+        cursor: Optional[str] = None
+    ) -> Optional[str]:
+        """
+        Appends a rejected event (e.g. HTTP 422) to an fsynced local JSONL file
+        for investigation without advancing or modifying the checkpoint cursor.
+        """
+        record = {
+            "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "cursor": cursor.strip() if isinstance(cursor, str) else cursor,
+            "event_id": event.get("id") if isinstance(event, dict) else None,
+            "error": str(error),
+            "event": event,
+        }
+        try:
+            self._rotate_rejected_events_if_needed()
+            with open(self.rejected_events_file_path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(record) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            try:
+                os.chmod(self.rejected_events_file_path, 0o640)
+            except OSError:
+                pass
+            return self.rejected_events_file_path
+        except Exception as exc:
+            logger.error("Failed to preserve rejected event to %s: %s", self.rejected_events_file_path, exc)
+            return None

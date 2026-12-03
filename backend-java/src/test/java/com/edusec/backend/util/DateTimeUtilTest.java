@@ -8,7 +8,9 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DateTimeUtilTest {
 
@@ -44,5 +46,21 @@ class DateTimeUtilTest {
         assertThrows(ValidationException.class, () -> DateTimeUtil.parseToUtc("2026-99-99T99:99:99"));
         assertThrows(ValidationException.class, () -> DateTimeUtil.parseToUtc(""));
         assertThrows(ValidationException.class, () -> DateTimeUtil.parseToUtc(null));
+    }
+
+    @Test
+    void fixedUtcIsoStringPreservesFixedWidthAndLexicalOrder() {
+        Instant wholeSecond = Instant.parse("2026-12-02T15:27:00Z");
+        Instant halfSecond = Instant.parse("2026-12-02T15:27:00.500999Z");
+
+        String wholeFormatted = DateTimeUtil.toFixedUtcIsoString(wholeSecond);
+        String halfFormatted = DateTimeUtil.toFixedUtcIsoString(halfSecond);
+
+        assertEquals("2026-12-02T15:27:00.000Z", wholeFormatted);
+        assertEquals("2026-12-02T15:27:00.500Z", halfFormatted);
+        assertEquals(24, wholeFormatted.length());
+        assertEquals(24, halfFormatted.length());
+        assertTrue(wholeFormatted.compareTo(halfFormatted) < 0, "Lexical order must match chronological order");
+        assertNull(DateTimeUtil.toFixedUtcIsoString(null));
     }
 }

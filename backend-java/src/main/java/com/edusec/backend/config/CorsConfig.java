@@ -11,8 +11,8 @@ import java.util.Arrays;
 
 /**
  * Web MVC configuration for EduSec REST APIs:
- * 1. Global CORS policy supporting local dev and Cloudflare production origins.
- * 2. Registration of SecurityAuthInterceptor for role-based endpoint protection.
+ * 1. Explicit CORS policy supporting local dev and configured production origins with cookie credentials.
+ * 2. Registration of SecurityAuthInterceptor across /api/v1/** routes.
  */
 @Configuration
 public class CorsConfig implements WebMvcConfigurer {
@@ -41,19 +41,18 @@ public class CorsConfig implements WebMvcConfigurer {
 
         registry.addMapping("/**")
             .allowedOrigins(origins)
-            .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+            .allowedMethods("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
             .allowedHeaders(
                 "Content-Type",
                 "Authorization",
-                "X-EduSec-Admin-Key",
+                "X-EduSec-CSRF",
                 "X-EduSec-Ingest-Key",
-                "X-EduSec-API-Key",
                 "Accept",
                 "Origin",
                 "X-Requested-With"
             )
             .exposedHeaders("X-Total-Count")
-            .allowCredentials(false)
+            .allowCredentials(true)
             .maxAge(3600);
     }
 }

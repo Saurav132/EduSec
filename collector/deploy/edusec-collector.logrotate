@@ -1,0 +1,14 @@
+# Optional logrotate policy if stdout/file logging is additionally redirected to /var/log/edusec-collector/.
+# By default, edusec-collector.service logs directly to systemd-journald (managed via journald.conf),
+# and CheckpointManager atomically rotates /var/lib/edusec-collector/rejected_events.jsonl at max_rejected_bytes (10 MiB).
+
+/var/log/edusec-collector/*.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 edusec-collector edusec-collector
+    copytruncate
+}

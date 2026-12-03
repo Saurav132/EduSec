@@ -11,6 +11,8 @@ import {
   extractIncidentEvidence,
 } from './incidentExplanation.ts';
 import { IncidentExplanationSection } from '../components/incidents/IncidentExplanationSection.tsx';
+import { IncidentInvestigationWorkspace } from '../components/incidents/IncidentInvestigationWorkspace.tsx';
+import { SupportingEventsSection } from '../components/incidents/SupportingEventsSection.tsx';
 
 function makeBaseIncident(overrides: Partial<Incident> = {}): Incident {
   return {
@@ -283,10 +285,11 @@ describe('EduSec Incident Explanation & Remediation Engine Tests', () => {
     );
     assert.ok(simpleHtml.includes('What happened?'));
     assert.ok(simpleHtml.includes('Why does it matter?'));
-    assert.ok(simpleHtml.includes('Recommended actions'));
+    assert.ok(simpleHtml.includes('What is the potential impact?'));
+    assert.ok(simpleHtml.includes('What should I do now?'));
     assert.ok(simpleHtml.includes('Immediate actions'));
     assert.ok(simpleHtml.includes('Further investigation'));
-    assert.ok(simpleHtml.includes('Prevention tips'));
+    assert.ok(simpleHtml.includes('How can I prevent this in the future?'));
     assert.ok(simpleHtml.includes('aria-selected="true"'));
 
     const technicalHtml = renderToStaticMarkup(
@@ -326,5 +329,75 @@ describe('EduSec Incident Explanation & Remediation Engine Tests', () => {
       })
     );
     assert.ok(fallbackHtml.includes('Unsupported Detection Type'));
+  });
+
+  it('renders full-screen IncidentInvestigationWorkspace and SupportingEventsSection without inventing missing fields', () => {
+    const incidentA = makeBaseIncident({
+      id: 'INC-2026-201',
+      title: 'Brute-force test case A',
+      alert_ids: [],
+      notes: [
+        {
+          id: 'note-1',
+          incident_id: 'INC-2026-201',
+          author: 'SOC Analyst',
+          content: 'Initial note saved on case A',
+          created_at: '2026-10-15T04:30:00.000Z',
+        },
+      ],
+    });
+
+    const workspaceHtml = renderToStaticMarkup(
+      React.createElement(IncidentInvestigationWorkspace, {
+        incidentId: incidentA.id,
+        initialIncident: incidentA,
+        onClose: () => {},
+      })
+    );
+
+    assert.ok(workspaceHtml.includes('lg:left-64'));
+    assert.ok(!workspaceHtml.includes('fixed inset-0'));
+    assert.ok(workspaceHtml.includes('Back to Incidents'));
+    assert.ok(workspaceHtml.includes('INC-2026-201'));
+    assert.ok(workspaceHtml.includes('Brute-force test case A'));
+    assert.ok(workspaceHtml.includes('Simple Explanation'));
+    assert.ok(workspaceHtml.includes('Technical Details'));
+    assert.ok(workspaceHtml.includes('Linked Alerts'));
+    assert.ok(workspaceHtml.includes('Supporting Events'));
+    assert.ok(workspaceHtml.includes('Incident Timeline'));
+    assert.ok(workspaceHtml.includes('Analyst Notes'));
+    assert.ok(workspaceHtml.includes('Initial note saved on case A'));
+    // Must not invent Affected Asset or Source IP when no alerts/events exist
+    assert.ok(!workspaceHtml.includes('Affected Asset'));
+    assert.ok(!workspaceHtml.includes('Source IP'));
+
+    const incidentB = makeBaseIncident({
+      id: 'INC-2026-202',
+      title: 'Separate incident case B',
+      alert_ids: [],
+    });
+    const workspaceBHtml = renderToStaticMarkup(
+      React.createElement(IncidentInvestigationWorkspace, {
+        incidentId: incidentB.id,
+        initialIncident: incidentB,
+        onClose: () => {},
+      })
+    );
+    assert.ok(workspaceBHtml.includes('INC-2026-202'));
+    assert.ok(workspaceBHtml.includes('Separate incident case B'));
+    assert.ok(!workspaceBHtml.includes('INC-2026-201'));
+
+    const sampleEvent = makeSampleEvent({ asset_id: 'campus-ssh-02', source_ip: '203.0.113.45' });
+    const eventsHtml = renderToStaticMarkup(
+      React.createElement(SupportingEventsSection, {
+        events: [sampleEvent],
+        totalCorrelatedEventIdsCount: 1,
+        loading: false,
+      })
+    );
+    assert.ok(eventsHtml.includes('203.0.113.45'));
+    assert.ok(eventsHtml.includes('campus-ssh-02'));
+    assert.ok(eventsHtml.includes('victim_admin'));
+    assert.ok(eventsHtml.includes('Failure'));
   });
 });

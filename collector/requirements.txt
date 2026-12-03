@@ -1,0 +1,3 @@
+# EduSec Linux Journal Collector relies exclusively on Python 3 standard library modules
+# (tested on Python 3.9+ / 3.13 on Debian, Ubuntu, and Kali Linux).
+# No external PyPI packages are required.

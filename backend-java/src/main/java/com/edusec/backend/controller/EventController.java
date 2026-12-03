@@ -31,8 +31,11 @@ public class EventController {
 
     @PostMapping
     public ResponseEntity<SecurityEventResponse> ingestEvent(@RequestBody CreateEventRequest request) {
-        SecurityEventResponse response = service.ingestEvent(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        SecurityEventService.IngestResult result = service.ingestEventIdempotent(request);
+        HttpStatus status = result.outcome() == SecurityEventService.IngestOutcome.CREATED
+            ? HttpStatus.CREATED
+            : HttpStatus.OK;
+        return ResponseEntity.status(status).body(result.event());
     }
 
     @GetMapping

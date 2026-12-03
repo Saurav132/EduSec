@@ -93,15 +93,28 @@ class PostgreSqlStagingIntegrationTest {
             String.class
         );
         assertEquals("V1__initial_schema.sql", scriptName, "Recorded migration script must match V1__initial_schema.sql");
+
+        Integer v2Count = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '2' AND success = true",
+            Integer.class
+        );
+        assertEquals(1, v2Count, "Flyway Version 2 migration must be recorded as successful");
+
+        String v2Script = jdbcTemplate.queryForObject(
+            "SELECT script FROM flyway_schema_history WHERE version = '2'",
+            String.class
+        );
+        assertEquals("V2__admin_sessions.sql", v2Script, "Recorded V2 migration script must match V2__admin_sessions.sql");
     }
 
     @Test
     @Order(2)
     void verifyAllSixTablesAndFifteenIndexesExist() {
-        // 1. Verify 6 tables
+        // 1. Verify 7 tables (6 V1 tables + V2 admin_sessions)
         List<String> expectedTables = List.of(
             "security_events", "alerts", "incidents",
-            "incident_alerts", "incident_notes", "incident_timeline"
+            "incident_alerts", "incident_notes", "incident_timeline",
+            "admin_sessions"
         );
         List<String> actualTables = jdbcTemplate.query(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
@@ -111,14 +124,15 @@ class PostgreSqlStagingIntegrationTest {
             assertTrue(actualTables.contains(expectedTable), "PostgreSQL database must contain table: " + expectedTable);
         }
 
-        // 2. Verify 15 indexes
+        // 2. Verify 17 indexes (15 V1 indexes + 2 V2 admin_sessions indexes)
         List<String> expectedIndexes = List.of(
             "idx_events_timestamp", "idx_events_event_type", "idx_events_source_ip",
             "idx_alerts_created_at", "idx_alerts_severity", "idx_alerts_status", "idx_alerts_rule_id", "idx_alerts_fingerprint",
             "idx_incidents_status", "idx_incidents_severity", "idx_incidents_created_at",
             "idx_incident_alerts_incident_id", "idx_incident_alerts_alert_id",
             "idx_incident_notes_incident_id",
-            "idx_incident_timeline_incident_id"
+            "idx_incident_timeline_incident_id",
+            "idx_admin_sessions_token_hash", "idx_admin_sessions_expires_at"
         );
         List<String> actualIndexes = jdbcTemplate.query(
             "SELECT indexname FROM pg_indexes WHERE schemaname = 'public'",
@@ -352,6 +366,6 @@ class PostgreSqlStagingIntegrationTest {
             "SELECT COUNT(*) FROM flyway_schema_history",
             Integer.class
         );
-        assertEquals(1, totalMigrations, "There must be exactly 1 migration recorded in flyway_schema_history");
+        assertEquals(2, totalMigrations, "There must be exactly 2 migrations (V1 + V2) recorded in flyway_schema_history");
     }
 }

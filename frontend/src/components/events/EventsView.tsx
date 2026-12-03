@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { SecurityEvent } from '../../types';
 import { OutcomeBadge } from '../common/OutcomeBadge';
-import { EventDetailModal } from './EventDetailModal';
+import { SecurityEventInvestigationWorkspace } from './SecurityEventInvestigationWorkspace';
 import { formatIstDateTime, parseDate } from '../../utils/dateUtils';
 
 interface EventsViewProps {
@@ -24,7 +24,8 @@ interface EventsViewProps {
   onPageChange: (newPage: number) => void;
   onPageSizeChange: (newSize: number) => void;
   onRefresh: () => void;
-  selectedEvent: SecurityEvent | null;
+  selectedEventId: string | null;
+  selectedEventInitial?: SecurityEvent | null;
   onSelectEvent: (event: SecurityEvent | null) => void;
 }
 
@@ -38,12 +39,21 @@ export const EventsView: React.FC<EventsViewProps> = ({
   onPageChange,
   onPageSizeChange,
   onRefresh,
-  selectedEvent,
+  selectedEventId,
+  selectedEventInitial = null,
   onSelectEvent,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [outcomeFilter, setOutcomeFilter] = useState<string>('all');
   const [eventTypeFilter, setEventTypeFilter] = useState<string>('all');
+
+  const activeEvent = useMemo(() => {
+    if (!selectedEventId) return null;
+    if (selectedEventInitial && selectedEventInitial.id === selectedEventId) {
+      return selectedEventInitial;
+    }
+    return events.find((e) => e.id === selectedEventId) || null;
+  }, [events, selectedEventId, selectedEventInitial]);
 
   // Available unique event types on current page for quick filter
   const eventTypes = useMemo(() => {
@@ -84,10 +94,12 @@ export const EventsView: React.FC<EventsViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Detail Modal */}
-      {selectedEvent && (
-        <EventDetailModal
-          event={selectedEvent}
+      {/* Full-Page Security Event Investigation Workspace */}
+      {selectedEventId && (
+        <SecurityEventInvestigationWorkspace
+          key={selectedEventId}
+          eventId={selectedEventId}
+          initialEvent={activeEvent}
           onClose={() => onSelectEvent(null)}
         />
       )}
@@ -280,9 +292,10 @@ export const EventsView: React.FC<EventsViewProps> = ({
                       </td>
                       <td className="py-3 px-4 text-right">
                         <button
+                          type="button"
                           onClick={() => onSelectEvent(event)}
                           className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1 text-[11px] font-medium text-[#18181B] shadow-xs transition hover:border-[#FACC15] hover:bg-[#FEF3C7]"
-                          title="View metadata and event payload"
+                          title="Inspect security event investigation workspace"
                         >
                           <span>Inspect</span>
                           <ExternalLink className="h-3 w-3 text-[#71717A]" />

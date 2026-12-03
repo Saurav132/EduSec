@@ -157,5 +157,26 @@ class SQLiteStoragePersistenceTest {
         assertDoesNotThrow(initializer::afterPropertiesSet);
         // Verify SQLite schema initialization executed PRAGMA foreign_keys
         verify(jdbcTemplate, atLeastOnce()).execute(contains("PRAGMA foreign_keys"));
+        verify(jdbcTemplate, atLeastOnce()).execute(contains("CREATE TABLE IF NOT EXISTS admin_sessions"));
+    }
+
+    @Test
+    void flywayV2MigrationScriptDefinesAdminSessionsTableAndIndexesWithoutTouchingV1() throws Exception {
+        var resource = getClass().getClassLoader().getResource("db/migration/V2__admin_sessions.sql");
+        org.junit.jupiter.api.Assertions.assertNotNull(resource, "Flyway V2 migration script must exist on classpath");
+
+        String sql = new String(resource.openStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+
+        assertTrue(sql.contains("CREATE TABLE IF NOT EXISTS admin_sessions"), "Must define admin_sessions table");
+        assertTrue(sql.contains("id VARCHAR(64) PRIMARY KEY"));
+        assertTrue(sql.contains("username VARCHAR(150) NOT NULL"));
+        assertTrue(sql.contains("token_hash VARCHAR(128) NOT NULL"));
+        assertTrue(sql.contains("csrf_token_hash VARCHAR(128) NOT NULL"));
+        assertTrue(sql.contains("created_at VARCHAR(35) NOT NULL"));
+        assertTrue(sql.contains("last_seen_at VARCHAR(35) NOT NULL"));
+        assertTrue(sql.contains("expires_at VARCHAR(35) NOT NULL"));
+        assertTrue(sql.contains("revoked_at VARCHAR(35)"));
+        assertTrue(sql.contains("CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_sessions_token_hash"));
+        assertTrue(sql.contains("CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at"));
     }
 }

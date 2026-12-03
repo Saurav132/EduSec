@@ -17,7 +17,7 @@ import type { Incident } from '../../types';
 
 import { SeverityBadge } from '../common/SeverityBadge';
 import { IncidentStatusBadge } from './IncidentStatusBadge';
-import { IncidentDetailDrawer } from './IncidentDetailDrawer';
+import { IncidentInvestigationWorkspace } from './IncidentInvestigationWorkspace';
 import { CreateIncidentModal } from './CreateIncidentModal';
 import { formatIstDateTime, formatIstDate } from '../../utils/dateUtils';
 
@@ -96,9 +96,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Incident Detail Drawer */}
+      {/* Full-Screen Incident Investigation Workspace */}
       {selectedIncidentId && (
-        <IncidentDetailDrawer
+        <IncidentInvestigationWorkspace
           key={selectedIncidentId}
           incidentId={selectedIncidentId}
           initialIncident={activeIncident}

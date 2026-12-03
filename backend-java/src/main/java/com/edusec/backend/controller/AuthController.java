@@ -2,29 +2,30 @@ package com.edusec.backend.controller;
 
 import com.edusec.backend.auth.AuthService;
 import com.edusec.backend.auth.RateLimiter;
-import com.edusec.backend.dto.AuthVerifyRequest;
-import com.edusec.backend.dto.AuthVerifyResponse;
-import com.edusec.backend.util.IpAddressValidator;
+import com.edusec.backend.auth.SecurityAuthInterceptor;
+import com.edusec.backend.dto.AuthLogoutResponse;
+import com.edusec.backend.dto.AuthSessionResponse;
+import com.edusec.backend.dto.ErrorResponse;
+import com.edusec.backend.dto.LoginRequest;
+import com.edusec.backend.model.AdminSession;
+import com.edusec.backend.storage.AdminSessionRepository;
+import com.edusec.backend.util.DateTimeUtil;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
- * Controller providing hardened authentication verification for EduSec clients.
- * Enforces atomic in-memory rate limiting, trusted reverse-proxy IP resolution,
- * and timing-resistant credential checks without logging submitted secrets.
+ * Single-administrator session authentication endpoints:
+ * POST /api/v1/auth/login, GET /api/v1/auth/me, and POST /api/v1/auth/logout.
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -33,122 +34,88 @@ public class AuthController {
     private final AuthService authService;
     private final RateLimiter rateLimiter;
 
-    @Value("${edusec.security.proxy.trust-render-proxy:false}")
-    private boolean trustRenderProxy;
-
-    @Value("${edusec.security.proxy.trusted-proxies:}")
-    private String trustedProxiesConfig;
-
     public AuthController(AuthService authService, RateLimiter rateLimiter) {
         this.authService = authService;
         this.rateLimiter = rateLimiter;
     }
 
-    @PostMapping("/verify")
-    public ResponseEntity<AuthVerifyResponse> verifyKey(
-        @RequestBody(required = false) AuthVerifyRequest request,
+    @PostMapping("/login")
+    public ResponseEntity<?> login(
+        @RequestBody(required = false) LoginRequest request,
         HttpServletRequest httpRequest
     ) {
-        if (!authService.isAuthEnabled()) {
-            return ResponseEntity.ok(new AuthVerifyResponse(true, "admin", "Authentication is disabled in server configuration"));
-        }
+        String clientIp = authService.resolveClientIp(httpRequest);
+        Instant now = authService.now();
 
-        // 1. Resolve client IP through trusted proxy boundary
-        String clientIp = resolveClientIp(httpRequest);
-
-        // 2. Atomic per-IP rate-limiting check (5 attempts per minute max)
-        RateLimiter.RateLimitResult rateLimit = rateLimiter.checkAndConsume(clientIp, Instant.now());
+        RateLimiter.RateLimitResult rateLimit = rateLimiter.checkAndConsume(clientIp, now);
         if (!rateLimit.allowed()) {
             HttpHeaders headers = new HttpHeaders();
             headers.set("Retry-After", String.valueOf(rateLimit.retryAfterSeconds()));
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .headers(headers)
-                .body(new AuthVerifyResponse(false, null, "Too many authentication verification attempts. Please retry later."));
+                .body(new ErrorResponse("Too many authentication attempts. Please retry later."));
         }
 
-        // 3. Extract candidate token without trimming to preserve exact secret bytes
-        String candidateKey = null;
-        if (request != null && request.key() != null && !request.key().isEmpty()) {
-            candidateKey = request.key();
-        }
-
-        if (candidateKey == null) {
-            String authHeader = httpRequest.getHeader("Authorization");
-            if (authHeader != null && authHeader.toLowerCase().startsWith("bearer ")) {
-                candidateKey = authHeader.substring(7);
-            } else {
-                candidateKey = httpRequest.getHeader("X-EduSec-Admin-Key");
-                if (candidateKey == null) {
-                    candidateKey = httpRequest.getHeader("X-EduSec-API-Key");
-                }
-            }
-        }
-
-        // 4. Validate credentials without logging candidate values
-        if (candidateKey == null || candidateKey.isEmpty()) {
+        if (request == null || !authService.verifyAdminCredentials(request.username(), request.password())) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(new AuthVerifyResponse(false, null, "Invalid authentication credentials"));
+                .body(new ErrorResponse("Invalid authentication credentials"));
         }
 
-        if (authService.isValidAdminKey(candidateKey)) {
-            return ResponseEntity.ok(new AuthVerifyResponse(true, "admin", "Admin authentication successful"));
-        }
+        AuthService.LoginSessionResult loginResult = authService.createLoginSession(now);
+        ResponseCookie sessionCookie = authService.buildSessionCookie(loginResult.rawSessionToken());
 
-        if (authService.isValidIngestKey(candidateKey)) {
-            return ResponseEntity.ok(new AuthVerifyResponse(true, "ingest", "Ingest authentication successful"));
-        }
+        AuthSessionResponse body = new AuthSessionResponse(
+            true,
+            loginResult.session().username(),
+            "admin",
+            loginResult.rawCsrfToken(),
+            DateTimeUtil.toFixedUtcIsoString(loginResult.session().expiresAt())
+        );
 
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-            .body(new AuthVerifyResponse(false, null, "Invalid authentication credentials"));
+        return ResponseEntity.ok()
+            .header(HttpHeaders.SET_COOKIE, sessionCookie.toString())
+            .body(body);
     }
 
-    public String resolveClientIp(HttpServletRequest request) {
-        String remoteAddr = request.getRemoteAddr();
-        if (remoteAddr == null || remoteAddr.isBlank()) {
-            remoteAddr = "127.0.0.1";
+    @GetMapping("/me")
+    public ResponseEntity<?> me(HttpServletRequest httpRequest) {
+        AdminSession session = (AdminSession) httpRequest.getAttribute(SecurityAuthInterceptor.ATTR_ADMIN_SESSION);
+        String rawSessionToken = (String) httpRequest.getAttribute(SecurityAuthInterceptor.ATTR_RAW_SESSION_TOKEN);
+
+        if (session == null || rawSessionToken == null || rawSessionToken.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ErrorResponse("Authentication required."));
         }
 
-        Set<String> trustedSet = getTrustedProxies();
-        boolean isPeerTrusted = trustRenderProxy || trustedSet.contains(remoteAddr);
-
-        // If the immediate connection peer is not a trusted proxy, reject forwarding headers entirely
-        if (!isPeerTrusted) {
-            return remoteAddr;
+        String csrfToken = authService.deriveCsrfToken(rawSessionToken);
+        if (!AuthService.timingResistantEquals(
+                AdminSessionRepository.sha256Hex(csrfToken),
+                session.csrfTokenHash()
+        )) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(new ErrorResponse("Session CSRF context is no longer valid. Please sign in again."));
         }
 
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor == null || xForwardedFor.isBlank()) {
-            return remoteAddr;
-        }
-
-        String[] hops = xForwardedFor.split(",");
-        // Peel off trusted proxies from right to left
-        for (int i = hops.length - 1; i >= 0; i--) {
-            String candidate = hops[i].trim();
-            if (candidate.isEmpty()) {
-                continue;
-            }
-            try {
-                String normalized = IpAddressValidator.validateAndNormalize(candidate);
-                if (!trustedSet.contains(normalized)) {
-                    return normalized;
-                }
-            } catch (Exception e) {
-                // Malformed or spoofed IP in forwarding chain; abort traversal safely
-                return remoteAddr;
-            }
-        }
-
-        return remoteAddr;
+        AuthSessionResponse body = new AuthSessionResponse(
+            true,
+            session.username(),
+            "admin",
+            csrfToken,
+            DateTimeUtil.toFixedUtcIsoString(session.expiresAt())
+        );
+        return ResponseEntity.ok(body);
     }
 
-    private Set<String> getTrustedProxies() {
-        if (trustedProxiesConfig == null || trustedProxiesConfig.isBlank()) {
-            return new HashSet<>();
+    @PostMapping("/logout")
+    public ResponseEntity<AuthLogoutResponse> logout(HttpServletRequest httpRequest) {
+        AdminSession session = (AdminSession) httpRequest.getAttribute(SecurityAuthInterceptor.ATTR_ADMIN_SESSION);
+        if (session != null) {
+            authService.revokeSession(session.id(), authService.now());
         }
-        return Arrays.stream(trustedProxiesConfig.split(","))
-            .map(String::trim)
-            .filter(s -> !s.isEmpty())
-            .collect(Collectors.toSet());
+
+        ResponseCookie clearedCookie = authService.buildClearSessionCookie();
+        return ResponseEntity.ok()
+            .header(HttpHeaders.SET_COOKIE, clearedCookie.toString())
+            .body(new AuthLogoutResponse(false, "Logged out successfully"));
     }
 }

@@ -51,5 +51,18 @@ export interface DetectionRunSummary {
 
 export type NavigationTab = 'overview' | 'events' | 'alerts' | 'incidents';
 
+export interface AuthSession {
+  authenticated: boolean;
+  username: string;
+  role: 'admin';
+  csrf_token: string;
+  expires_at: string;
+}
+
+export interface AuthLogoutResult {
+  authenticated: boolean;
+  message: string;
+}
+
 // Re-export incident types
 export * from './incidents';

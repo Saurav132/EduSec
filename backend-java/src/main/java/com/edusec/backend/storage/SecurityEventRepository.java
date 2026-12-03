@@ -79,6 +79,49 @@ public class SecurityEventRepository {
         }
     }
 
+    /**
+     * Atomically inserts a security event only if its ID does not already exist.
+     * Uses PostgreSQL/SQLite dual-dialect UPSERT syntax ("ON CONFLICT (id) DO NOTHING")
+     * to avoid check-then-insert races without aborting PostgreSQL transactions.
+     *
+     * @return true if a new row was inserted, false if an event with the same ID already exists.
+     */
+    public boolean insertIfAbsent(SecurityEvent event) {
+        String sql = """
+            INSERT INTO security_events (
+                id, event_type, timestamp, source_ip, username, outcome, asset_id, details, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO NOTHING;
+        """;
+
+        String jsonDetails;
+        try {
+            jsonDetails = objectMapper.writeValueAsString(event.metadata());
+        } catch (Exception e) {
+            log.error("Failed to serialize metadata for event {}: {}", event.id(), e.getMessage());
+            jsonDetails = "{}";
+        }
+
+        try {
+            int rowsAffected = jdbcTemplate.update(
+                sql,
+                event.id(),
+                event.eventType(),
+                DateTimeUtil.toUtcIsoString(event.timestamp()),
+                event.sourceIp(),
+                event.username(),
+                event.outcome().getValue(),
+                event.assetId(),
+                jsonDetails,
+                DateTimeUtil.toUtcIsoString(event.createdAt())
+            );
+            return rowsAffected > 0;
+        } catch (DataAccessException e) {
+            log.error("Failed to idempotently insert security event {}: {}", event.id(), e.getMessage(), e);
+            throw new StorageException("Failed to persist security event to database", e);
+        }
+    }
+
     public Optional<SecurityEvent> findById(String id) {
         String sql = """
             SELECT id, event_type, timestamp, source_ip, username, outcome, asset_id, details, created_at

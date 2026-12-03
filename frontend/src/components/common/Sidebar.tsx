@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
   LayoutDashboard,
   Terminal,
@@ -6,12 +6,12 @@ import {
   FolderKanban,
   Shield,
   Radio,
-  Lock,
-  KeyRound,
+  UserCheck,
+  LogOut,
   X,
 } from 'lucide-react';
 import type { NavigationTab } from '../../types';
-import { API_BASE_URL, getAdminKey } from '../../api/config';
+import { API_BASE_URL } from '../../api/config';
 
 interface SidebarProps {
   currentTab: NavigationTab;
@@ -21,7 +21,8 @@ interface SidebarProps {
   backendOnline: boolean;
   alertsCount?: number;
   incidentsCount?: number;
-  onOpenAuthModal?: () => void;
+  username?: string | null;
+  onLogout: () => Promise<void> | void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -32,27 +33,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   backendOnline,
   alertsCount = 0,
   incidentsCount = 0,
-  onOpenAuthModal,
+  username,
+  onLogout,
 }) => {
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(!!getAdminKey());
-
-  useEffect(() => {
-    const handleAuthChange = () => {
-      setIsAdminAuthenticated(!!getAdminKey());
-    };
-    window.addEventListener('edusec-auth-change', handleAuthChange);
-    return () => window.removeEventListener('edusec-auth-change', handleAuthChange);
-  }, []);
-
-  const displayEndpoint = (() => {
-    try {
-      const url = new URL(API_BASE_URL);
-      return url.host;
-    } catch {
-      return API_BASE_URL.replace(/^https?:\/\//, '') || '127.0.0.1:8080';
-    }
-  })();
-
   const navItems = [
     {
       id: 'overview' as NavigationTab,
@@ -173,35 +156,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </nav>
 
-        {/* Access Control & Operational Role */}
+        {/* Authenticated Administrator Session Card */}
         <div className="border-t border-[#E4E4E7] bg-zinc-50/70 p-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-              Access Mode
-            </span>
-            {onOpenAuthModal && (
-              <button
-                onClick={onOpenAuthModal}
-                className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium transition cursor-pointer ${
-                  isAdminAuthenticated
-                    ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                    : 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                }`}
-                title="Manage SOC analyst authorization key"
-              >
-                {isAdminAuthenticated ? (
-                  <>
-                    <KeyRound className="h-3 w-3 text-emerald-600" />
-                    <span>Analyst Mode</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="h-3 w-3 text-amber-600" />
-                    <span>Demo (Read-Only)</span>
-                  </>
-                )}
-              </button>
-            )}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <UserCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+                  Administrator
+                </p>
+                <p className="truncate text-xs font-medium text-[#18181B]">
+                  {username || 'admin'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="flex shrink-0 items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 py-1 text-[10px] font-medium text-[#18181B] transition hover:bg-zinc-100 cursor-pointer"
+              title="Sign out of administrator session"
+            >
+              <LogOut className="h-3 w-3 text-[#71717A]" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
 
@@ -223,8 +200,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <p className="text-[11px] font-medium text-[#18181B]">
                   {backendOnline ? 'SIEM Engine Online' : 'Backend Offline'}
                 </p>
-                <p className="text-[10px] text-[#71717A] truncate max-w-[130px]" title={displayEndpoint}>
-                  {displayEndpoint}
+                <p className="text-[10px] text-[#71717A] truncate max-w-[130px]" title={`Same-origin proxy (${API_BASE_URL})`}>
+                  Same-origin ({API_BASE_URL})
                 </p>
               </div>
             </div>

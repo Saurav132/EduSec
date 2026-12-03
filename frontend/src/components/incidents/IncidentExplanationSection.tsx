@@ -42,6 +42,7 @@ interface IncidentExplanationSectionProps {
   addingNote: boolean;
   draftNoteContent?: string;
   onDraftNoteContentChange?: (content: string) => void;
+  embedEvidenceSections?: boolean;
 }
 
 export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProps> = ({
@@ -57,6 +58,7 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
   addingNote,
   draftNoteContent,
   onDraftNoteContentChange,
+  embedEvidenceSections = true,
 }) => {
   const { extractedEvidence } = explanation;
 
@@ -72,16 +74,16 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
 
   return (
     <section className="space-y-4" aria-label="Incident explanation and technical evidence">
-      {/* Header + Accessible Segmented Control */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      {/* Header + Accessible Segmented Control (clean bar, no heavy card wrapper) */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h4 className="text-xs font-bold text-[#18181B] uppercase tracking-wider">
-            Incident Explanation &amp; Response Guide
-          </h4>
-          <p className="mt-0.5 text-[11px] text-[#71717A]">
+          <h2 className="text-sm font-semibold text-[#18181B]">
+            Incident Explanation
+          </h2>
+          <p className="mt-0.5 text-xs text-[#71717A]">
             {viewMode === 'simple'
-              ? 'Plain-language summary, impact context, and manual response steps'
-              : 'Underlying detection rules, telemetry fields, linked alerts, and timeline'}
+              ? 'Plain-language guide to what happened, potential impact, and manual next steps'
+              : 'Underlying detection rules, telemetry fields, and timestamps'}
           </p>
         </div>
 
@@ -97,9 +99,9 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
             aria-selected={viewMode === 'simple'}
             aria-controls="panel-simple-explanation"
             onClick={() => onViewModeChange('simple')}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition sm:flex-initial ${
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition sm:flex-initial ${
               viewMode === 'simple'
-                ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B] shadow-xs'
+                ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B]'
                 : 'text-[#71717A] hover:text-[#18181B]'
             }`}
           >
@@ -118,9 +120,9 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
             aria-selected={viewMode === 'technical'}
             aria-controls="panel-technical-details"
             onClick={() => onViewModeChange('technical')}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition sm:flex-initial ${
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition sm:flex-initial ${
               viewMode === 'technical'
-                ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B] shadow-xs'
+                ? 'border border-[#FDE68A] bg-[#FEF3C7] text-[#18181B]'
                 : 'text-[#71717A] hover:text-[#18181B]'
             }`}
           >
@@ -136,13 +138,13 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
 
       {/* Loading indicator while linked alerts & supporting events resolve */}
       {loadingEvidence && (
-        <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs space-y-2.5">
-          <div className="h-4 w-1/3 animate-pulse rounded bg-zinc-200" />
-          <div className="h-16 animate-pulse rounded-lg bg-zinc-100" />
+        <div className="rounded-xl border border-[#E4E4E7] bg-white p-6 space-y-3">
+          <div className="h-5 w-1/3 animate-pulse rounded bg-zinc-200" />
+          <div className="h-20 animate-pulse rounded-lg bg-zinc-100" />
         </div>
       )}
 
-      {/* SIMPLE EXPLANATION VIEW (Default) */}
+      {/* SIMPLE EXPLANATION VIEW (Default — cohesive, prominent, high-readability guide) */}
       {!loadingEvidence && viewMode === 'simple' && (
         <div
           id="panel-simple-explanation"
@@ -151,26 +153,28 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
           className="space-y-4"
         >
           {explanation.status === 'fallback' ? (
-            <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-5 shadow-xs space-y-3">
+            <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-6 space-y-4">
               <div className="flex items-start gap-3">
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-300 bg-white text-[#A16207]">
-                  <Info className="h-4 w-4" />
-                </div>
-                <div className="space-y-1">
-                  <h5 className="text-sm font-bold text-[#18181B]">{explanation.headline}</h5>
-                  <p className="text-xs text-[#18181B] leading-relaxed">{explanation.message}</p>
+                <Info className="mt-0.5 h-5 w-5 shrink-0 text-[#A16207]" />
+                <div className="space-y-1.5">
+                  <h3 className="text-base font-semibold text-[#18181B]">
+                    {explanation.headline}
+                  </h3>
+                  <p className="text-sm text-[#18181B] leading-relaxed">
+                    {explanation.message}
+                  </p>
                 </div>
               </div>
 
               {explanation.guidance.length > 0 && (
-                <div className="rounded-lg border border-amber-200 bg-white p-3.5 space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
+                <div className="rounded-lg border border-amber-200 bg-white p-4 space-y-2.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[#71717A]">
                     What you can check next
                   </div>
-                  <ol className="space-y-1.5 text-xs text-[#18181B]">
+                  <ol className="space-y-2 text-sm text-[#18181B]">
                     {explanation.guidance.map((step, index) => (
-                      <li key={step} className="flex items-start gap-2 leading-relaxed">
-                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#FEF3C7] text-[10px] font-bold text-[#A16207]">
+                      <li key={step} className="flex items-start gap-2.5 leading-relaxed">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FEF3C7] text-xs font-bold text-[#A16207]">
                           {index + 1}
                         </span>
                         <span>{step}</span>
@@ -184,7 +188,7 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
                 <button
                   type="button"
                   onClick={() => onViewModeChange('technical')}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#18181B] hover:border-[#FACC15] hover:bg-[#FEF3C7] transition"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-3.5 py-2 text-xs font-semibold text-[#18181B] hover:border-[#FACC15] hover:bg-[#FEF3C7] transition"
                 >
                   <span>Inspect Technical Details</span>
                   <ChevronRight className="h-3.5 w-3.5 text-[#A16207]" />
@@ -192,29 +196,31 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
               </div>
             </div>
           ) : (
-            <>
-              {/* Plain Title Banner */}
-              <div className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/40 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#A16207]">
-                    Detected Pattern
+            <div className="rounded-xl border border-[#E4E4E7] bg-white divide-y divide-[#E4E4E7]">
+              {/* Guide Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FEF3C7]/35 px-6 py-4 rounded-t-xl">
+                <div className="space-y-0.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#A16207]">
+                    Plain-Language Summary
                   </span>
-                  <h5 className="text-sm font-bold text-[#18181B]">{explanation.plainTitle}</h5>
+                  <h3 className="text-base font-bold text-[#18181B] sm:text-lg">
+                    {explanation.plainTitle}
+                  </h3>
                 </div>
-                <span className="rounded-md border border-[#FDE68A] bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#A16207]">
+                <span className="rounded-md border border-[#FDE68A] bg-white px-2.5 py-1 font-mono text-xs font-semibold text-[#A16207]">
                   {explanation.ruleId}
                 </span>
               </div>
 
               {/* 1. What happened? */}
-              <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs space-y-2.5">
+              <div className="p-6 sm:px-7 space-y-3">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-md border border-[#FDE68A] bg-[#FEF3C7] text-[#A16207]">
-                    <HelpCircle className="h-4 w-4" />
-                  </div>
-                  <h5 className="text-xs font-bold text-[#18181B]">What happened?</h5>
+                  <HelpCircle className="h-4 w-4 shrink-0 text-[#A16207]" />
+                  <h4 className="text-base font-semibold text-[#18181B]">
+                    What happened?
+                  </h4>
                 </div>
-                <div className="space-y-2 text-xs text-[#18181B] leading-relaxed">
+                <div className="max-w-4xl space-y-2.5 text-sm text-[#18181B] leading-relaxed">
                   {explanation.whatHappened.map((paragraph, idx) => (
                     <p key={idx}>{paragraph}</p>
                   ))}
@@ -222,24 +228,33 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
               </div>
 
               {/* 2. Why does it matter? */}
-              <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs space-y-3">
+              <div className="p-6 sm:px-7 space-y-3">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-md border border-orange-200 bg-orange-50 text-orange-700">
-                    <AlertTriangle className="h-4 w-4" />
-                  </div>
-                  <h5 className="text-xs font-bold text-[#18181B]">Why does it matter?</h5>
+                  <Info className="h-4 w-4 shrink-0 text-[#A16207]" />
+                  <h4 className="text-base font-semibold text-[#18181B]">
+                    Why does it matter?
+                  </h4>
+                </div>
+                <div className="max-w-4xl rounded-r-lg border-l-4 border-amber-400 bg-amber-50/60 px-4 py-3 text-sm text-[#18181B] leading-relaxed">
+                  {explanation.whyItMatters.distinctionNote}
+                </div>
+              </div>
+
+              {/* 3. What is the potential impact? */}
+              <div className="p-6 sm:px-7 space-y-3">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-orange-600" />
+                  <h4 className="text-base font-semibold text-[#18181B]">
+                    What is the potential impact?
+                  </h4>
                 </div>
 
-                <p className="text-xs text-[#18181B] leading-relaxed">
+                <p className="max-w-4xl text-sm text-[#18181B] leading-relaxed">
                   {explanation.whyItMatters.overview}
                 </p>
 
-                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-[#18181B] leading-relaxed">
-                  {explanation.whyItMatters.distinctionNote}
-                </div>
-
                 {explanation.whyItMatters.implications.length > 0 && (
-                  <ul className="space-y-1.5 pl-4 text-xs text-[#71717A] list-disc">
+                  <ul className="max-w-4xl space-y-2 pl-5 text-sm text-[#52525B] list-disc">
                     {explanation.whyItMatters.implications.map((item) => (
                       <li key={item} className="leading-relaxed">
                         <span className="text-[#18181B]">{item}</span>
@@ -249,91 +264,98 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
                 )}
               </div>
 
-              {/* 3. Recommended actions */}
-              <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs space-y-3.5">
+              {/* 4. What should I do now? */}
+              <div className="p-6 sm:px-7 space-y-4">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-md border border-[#FDE68A] bg-[#FEF3C7] text-[#A16207]">
-                    <CheckSquare className="h-4 w-4" />
-                  </div>
-                  <h5 className="text-xs font-bold text-[#18181B]">Recommended actions</h5>
+                  <CheckSquare className="h-4 w-4 shrink-0 text-[#A16207]" />
+                  <h4 className="text-base font-semibold text-[#18181B]">
+                    What should I do now?
+                  </h4>
                 </div>
 
-                <div className="flex items-start gap-2 rounded-lg border border-[#E4E4E7] bg-zinc-50 p-2.5 text-[11px] text-[#71717A]">
-                  <Info className="h-3.5 w-3.5 shrink-0 text-[#A16207] mt-0.5" />
-                  <span>{explanation.recommendedActions.automationDisclaimer}</span>
-                </div>
+                <p className="max-w-4xl rounded-lg border border-[#E4E4E7] bg-[#FAFAF8] px-3.5 py-2.5 text-xs text-[#52525B] leading-relaxed">
+                  {explanation.recommendedActions.automationDisclaimer}
+                </p>
 
-                {/* Immediate actions */}
-                <div className="space-y-2">
-                  <div className="inline-flex items-center gap-1.5 rounded-md border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-orange-700">
-                    <span>Immediate actions</span>
+                <div className="grid grid-cols-1 gap-6 pt-1 lg:grid-cols-2">
+                  {/* Immediate actions */}
+                  <div className="space-y-3">
+                    <div className="inline-flex items-center gap-1.5 rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-orange-700">
+                      <span>Immediate actions</span>
+                    </div>
+                    <ol className="space-y-3">
+                      {explanation.recommendedActions.immediateActions.map((action) => (
+                        <li
+                          key={action.step}
+                          className="flex items-start gap-3 rounded-lg border border-[#E4E4E7] bg-[#FAFAF8] p-3.5"
+                        >
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#EAB308] bg-[#FACC15] text-xs font-bold text-[#18181B]">
+                            {action.step}
+                          </span>
+                          <div className="space-y-1 text-sm leading-relaxed">
+                            <div className="font-semibold text-[#18181B]">{action.title}</div>
+                            <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed">
+                              {action.detail}
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
                   </div>
-                  <ol className="space-y-2">
-                    {explanation.recommendedActions.immediateActions.map((action) => (
-                      <li
-                        key={action.step}
-                        className="flex items-start gap-2.5 rounded-lg border border-[#E4E4E7] bg-zinc-50/50 p-3"
-                      >
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#EAB308] bg-[#FACC15] text-[11px] font-bold text-[#18181B]">
-                          {action.step}
-                        </span>
-                        <div className="text-xs leading-relaxed">
-                          <div className="font-semibold text-[#18181B]">{action.title}</div>
-                          <p className="mt-0.5 text-[#71717A]">{action.detail}</p>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
 
-                {/* Further investigation */}
-                <div className="space-y-2 pt-1">
-                  <div className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-700">
-                    <Search className="h-3 w-3" />
-                    <span>Further investigation</span>
+                  {/* Further investigation */}
+                  <div className="space-y-3">
+                    <div className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                      <Search className="h-3 w-3" />
+                      <span>Further investigation</span>
+                    </div>
+                    <ol className="space-y-3">
+                      {explanation.recommendedActions.furtherInvestigation.map((action) => (
+                        <li
+                          key={action.step}
+                          className="flex items-start gap-3 rounded-lg border border-[#E4E4E7] bg-white p-3.5"
+                        >
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700">
+                            {action.step}
+                          </span>
+                          <div className="space-y-1 text-sm leading-relaxed">
+                            <div className="font-semibold text-[#18181B]">{action.title}</div>
+                            <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed">
+                              {action.detail}
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
                   </div>
-                  <ol className="space-y-2">
-                    {explanation.recommendedActions.furtherInvestigation.map((action) => (
-                      <li
-                        key={action.step}
-                        className="flex items-start gap-2.5 rounded-lg border border-[#E4E4E7] bg-white p-3"
-                      >
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-[11px] font-bold text-blue-700">
-                          {action.step}
-                        </span>
-                        <div className="text-xs leading-relaxed">
-                          <div className="font-semibold text-[#18181B]">{action.title}</div>
-                          <p className="mt-0.5 text-[#71717A]">{action.detail}</p>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
                 </div>
               </div>
 
-              {/* 4. Prevention tips */}
-              <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs space-y-3">
+              {/* 5. How can I prevent this in the future? */}
+              <div className="p-6 sm:px-7 space-y-4">
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 text-[#15803D]">
-                    <ShieldCheck className="h-4 w-4" />
-                  </div>
-                  <h5 className="text-xs font-bold text-[#18181B]">Prevention tips</h5>
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#15803D]" />
+                  <h4 className="text-base font-semibold text-[#18181B]">
+                    How can I prevent this in the future?
+                  </h4>
                 </div>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                   {explanation.preventionTips.map((tip) => (
                     <div
                       key={tip.title}
-                      className="rounded-lg border border-[#E4E4E7] bg-zinc-50/60 p-3 space-y-1"
+                      className="rounded-lg bg-[#FAFAF8] p-4 space-y-1.5"
                     >
-                      <div className="text-xs font-semibold text-[#18181B]">{tip.title}</div>
-                      <p className="text-[11px] text-[#71717A] leading-relaxed">{tip.detail}</p>
+                      <div className="text-sm font-semibold text-[#18181B]">{tip.title}</div>
+                      <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed">
+                        {tip.detail}
+                      </p>
                     </div>
                   ))}
                 </div>
               </div>
 
               {explanation.additionalRuleIds.length > 0 && (
-                <div className="flex items-center justify-between rounded-lg border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-[11px] text-[#71717A]">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-50/60 px-6 py-3 text-xs text-[#71717A] rounded-b-xl">
                   <span>
                     Additional linked detection rule(s):{' '}
                     <span className="font-mono font-semibold text-[#18181B]">
@@ -345,11 +367,11 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
                     onClick={() => onViewModeChange('technical')}
                     className="font-semibold text-[#A16207] hover:underline"
                   >
-                    View all alerts
+                    Inspect in Technical Details
                   </button>
                 </div>
               )}
-            </>
+            </div>
           )}
         </div>
       )}
@@ -542,41 +564,45 @@ export const IncidentExplanationSection: React.FC<IncidentExplanationSectionProp
             )}
           </div>
 
-          {/* Related Alerts */}
-          <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
-                Related Alerts ({incident.alert_ids.length})
-              </span>
-            </div>
-            <LinkedAlertsSection
-              alertIds={incident.alert_ids}
-              preloadedAlerts={alerts}
-              unavailableAlertIds={unavailableAlertIds}
-              loadingOverride={loadingEvidence}
-              onOpenAlertInTab={onOpenAlertInTab}
-            />
-          </div>
+          {embedEvidenceSections && (
+            <>
+              {/* Related Alerts */}
+              <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
+                    Related Alerts ({incident.alert_ids.length})
+                  </span>
+                </div>
+                <LinkedAlertsSection
+                  alertIds={incident.alert_ids}
+                  preloadedAlerts={alerts}
+                  unavailableAlertIds={unavailableAlertIds}
+                  loadingOverride={loadingEvidence}
+                  onOpenAlertInTab={onOpenAlertInTab}
+                />
+              </div>
 
-          {/* Incident Timeline & Notes */}
-          <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs space-y-3">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
-              Incident Timeline &amp; Analyst Notes
-            </div>
-            <IncidentTimeline
-              timeline={incident.timeline || []}
-              notes={incident.notes || []}
-              onAddNote={onAddNote}
-              addingNote={addingNote}
-              draftNoteContent={draftNoteContent}
-              onDraftNoteContentChange={onDraftNoteContentChange}
-            />
-          </div>
+              {/* Incident Timeline & Notes */}
+              <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs space-y-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
+                  Incident Timeline &amp; Analyst Notes
+                </div>
+                <IncidentTimeline
+                  timeline={incident.timeline || []}
+                  notes={incident.notes || []}
+                  onAddNote={onAddNote}
+                  addingNote={addingNote}
+                  draftNoteContent={draftNoteContent}
+                  onDraftNoteContentChange={onDraftNoteContentChange}
+                />
+              </div>
+            </>
+          )}
         </div>
       )}
 
-      {/* Keep Timeline & Notes accessible in Simple view via an optional collapsible card */}
-      {!loadingEvidence && viewMode === 'simple' && (
+      {/* Keep Timeline & Notes accessible in Simple view when embedded */}
+      {embedEvidenceSections && !loadingEvidence && viewMode === 'simple' && (
         <details className="group rounded-xl border border-[#E4E4E7] bg-white shadow-xs">
           <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-semibold text-[#18181B] hover:bg-zinc-50 rounded-xl">
             <span className="flex items-center gap-2">

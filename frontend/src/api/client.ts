@@ -1,9 +1,21 @@
 /**
- * Centralized typed API client for EduSec backend.
+ * Centralized typed API client for EduSec backend over same-origin /api/v1.
  */
 
-import type { Alert, DetectionRunSummary, HealthResponse, SecurityEvent } from '../types';
-import { API_BASE_URL, getAuthHeaders } from './config';
+import type {
+  Alert,
+  AuthLogoutResult,
+  AuthSession,
+  DetectionRunSummary,
+  HealthResponse,
+  SecurityEvent,
+} from '../types';
+import {
+  buildRequestHeaders,
+  notifyUnauthorized,
+  resolveApiUrl,
+  setCsrfToken,
+} from './config';
 import { incidentsApi } from './incidentsApi';
 
 export class ApiError extends Error {
@@ -18,33 +30,55 @@ export class ApiError extends Error {
   }
 }
 
-async function fetchJson<T>(
+async function parseErrorDetail(res: Response, fallbackMessage: string): Promise<{ message: string; details: unknown }> {
+  try {
+    const errJson = await res.json();
+    if (errJson && typeof errJson === 'object') {
+      if ('detail' in errJson) {
+        const msg =
+          typeof errJson.detail === 'string' ? errJson.detail : JSON.stringify(errJson.detail);
+        return { message: msg, details: errJson };
+      }
+      if ('message' in errJson && typeof errJson.message === 'string') {
+        return { message: errJson.message, details: errJson };
+      }
+    }
+    return { message: fallbackMessage, details: errJson };
+  } catch {
+    try {
+      const text = await res.text();
+      return { message: text.trim() || fallbackMessage, details: text };
+    } catch {
+      return { message: fallbackMessage, details: null };
+    }
+  }
+}
+
+export async function fetchJsonWithHeaders<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<{ data: T; headers: Headers }> {
-  const url = `${API_BASE_URL}${endpoint}`;
+  const url = resolveApiUrl(endpoint);
+  const method = (options.method || 'GET').toUpperCase();
+  const headers = buildRequestHeaders(method, url, options.headers);
+
   try {
     const res = await fetch(url, {
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders(),
-        ...(options.headers || {}),
-      },
+      method,
+      credentials: 'include',
+      headers,
     });
 
     if (!res.ok) {
-      let errDetail: unknown = null;
-      try {
-        errDetail = await res.json();
-      } catch {
-        errDetail = await res.text();
+      if (res.status === 401 && url !== '/api/v1/auth/login') {
+        notifyUnauthorized();
       }
-      throw new ApiError(
-        `API Request to ${endpoint} failed with HTTP ${res.status}`,
-        res.status,
-        errDetail
+      const { message, details } = await parseErrorDetail(
+        res,
+        `API request to ${url} failed with HTTP ${res.status}`
       );
+      throw new ApiError(message, res.status, details);
     }
 
     const data = (await res.json()) as T;
@@ -54,7 +88,7 @@ async function fetchJson<T>(
       throw error;
     }
     throw new ApiError(
-      `Network connection failed to EduSec backend at ${url}. Ensure backend is running.`,
+      'Unable to reach the EduSec backend service. Verify the server is running and try again.',
       0,
       error
     );
@@ -66,22 +100,43 @@ export const apiClient = {
    * Health Check
    */
   async getHealth(): Promise<HealthResponse> {
-    const { data } = await fetchJson<HealthResponse>('/api/v1/health');
+    const { data } = await fetchJsonWithHeaders<HealthResponse>('/api/v1/health');
     return data;
   },
 
   /**
-   * Verify an administrative or analyst key
+   * Restore active session metadata & in-memory CSRF token
    */
-  async verifyAuth(key: string): Promise<{ authenticated: boolean; role: string | null; message: string }> {
-    const { data } = await fetchJson<{ authenticated: boolean; role: string | null; message: string }>(
-      '/api/v1/auth/verify',
-      {
-        method: 'POST',
-        body: JSON.stringify({ key }),
-      }
-    );
+  async getAuthMe(): Promise<AuthSession> {
+    const { data } = await fetchJsonWithHeaders<AuthSession>('/api/v1/auth/me');
+    setCsrfToken(data.csrf_token || null);
     return data;
+  },
+
+  /**
+   * Authenticate single administrator via username and password
+   */
+  async login(username: string, password: string): Promise<AuthSession> {
+    const { data } = await fetchJsonWithHeaders<AuthSession>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    setCsrfToken(data.csrf_token || null);
+    return data;
+  },
+
+  /**
+   * Revoke current database session and clear cookie server-side
+   */
+  async logout(): Promise<AuthLogoutResult> {
+    try {
+      const { data } = await fetchJsonWithHeaders<AuthLogoutResult>('/api/v1/auth/logout', {
+        method: 'POST',
+      });
+      return data;
+    } finally {
+      setCsrfToken(null);
+    }
   },
 
   /**
@@ -96,9 +151,8 @@ export const apiClient = {
     if (params.offset !== undefined) q.set('offset', String(params.offset));
 
     const queryStr = q.toString() ? `?${q.toString()}` : '';
-    const { data, headers } = await fetchJson<SecurityEvent[]>(`/api/v1/events${queryStr}`);
-    
-    // Parse X-Total-Count header or fallback to data length
+    const { data, headers } = await fetchJsonWithHeaders<SecurityEvent[]>(`/api/v1/events${queryStr}`);
+
     const totalHeader = headers.get('x-total-count') || headers.get('X-Total-Count');
     const total = totalHeader ? parseInt(totalHeader, 10) : data.length;
 
@@ -126,7 +180,7 @@ export const apiClient = {
     if (params.offset !== undefined) q.set('offset', String(params.offset));
 
     const queryStr = q.toString() ? `?${q.toString()}` : '';
-    const { data, headers } = await fetchJson<Alert[]>(`/api/v1/alerts${queryStr}`);
+    const { data, headers } = await fetchJsonWithHeaders<Alert[]>(`/api/v1/alerts${queryStr}`);
 
     const totalHeader = headers.get('x-total-count') || headers.get('X-Total-Count');
     const total = totalHeader ? parseInt(totalHeader, 10) : data.length;
@@ -138,7 +192,7 @@ export const apiClient = {
    * Get single alert details with evidence
    */
   async getAlertById(alertId: string): Promise<Alert> {
-    const { data } = await fetchJson<Alert>(`/api/v1/alerts/${encodeURIComponent(alertId)}`);
+    const { data } = await fetchJsonWithHeaders<Alert>(`/api/v1/alerts/${encodeURIComponent(alertId)}`);
     return data;
   },
 
@@ -146,7 +200,7 @@ export const apiClient = {
    * Get single security event details by ID
    */
   async getEventById(eventId: string): Promise<SecurityEvent> {
-    const { data } = await fetchJson<SecurityEvent>(`/api/v1/events/${encodeURIComponent(eventId)}`);
+    const { data } = await fetchJsonWithHeaders<SecurityEvent>(`/api/v1/events/${encodeURIComponent(eventId)}`);
     return data;
   },
 
@@ -155,7 +209,7 @@ export const apiClient = {
    */
   async runDetections(lookbackMinutes?: number): Promise<DetectionRunSummary> {
     const q = lookbackMinutes ? `?lookback_minutes=${lookbackMinutes}` : '';
-    const { data } = await fetchJson<DetectionRunSummary>(`/api/v1/detections/run${q}`, {
+    const { data } = await fetchJsonWithHeaders<DetectionRunSummary>(`/api/v1/detections/run${q}`, {
       method: 'POST',
     });
     return data;
@@ -165,7 +219,7 @@ export const apiClient = {
    * Ingest a synthetic security event
    */
   async ingestEvent(event: Record<string, unknown>): Promise<SecurityEvent> {
-    const { data } = await fetchJson<SecurityEvent>('/api/v1/events', {
+    const { data } = await fetchJsonWithHeaders<SecurityEvent>('/api/v1/events', {
       method: 'POST',
       body: JSON.stringify(event),
     });

@@ -1,63 +1,86 @@
-
 /**
- * Centralized API configuration and authentication token management.
+ * Same-origin API configuration and strictly in-memory CSRF / session state helpers.
+ * Never persists session cookies, CSRF tokens, or credentials to browser storage.
  */
 
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8080'
-).replace(/\/$/, '');
+export const API_BASE_URL = '/api/v1';
 
-const STORAGE_KEY = 'edusec_admin_key';
+let inMemoryCsrfToken: string | null = null;
+
+type UnauthorizedListener = () => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
 
 /**
- * Retrieve the active administrator/analyst key from session storage only.
- * The key is cleared when the browser session ends.
+ * Resolve a relative API endpoint onto the same-origin /api/v1 base path.
  */
-export function getAdminKey(): string | null {
-  try {
-    return sessionStorage.getItem(STORAGE_KEY) || null;
-  } catch {
-    return null;
+export function resolveApiUrl(endpoint: string): string {
+  if (endpoint.startsWith('/api/v1')) {
+    return endpoint;
   }
+  const normalizedPath = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  return `${API_BASE_URL}${normalizedPath}`;
 }
 
 /**
- * Store or remove the administrator key in session storage
- * and notify subscribers.
+ * Store or clear the active session's CSRF token in JavaScript memory only.
  */
-export function setAdminKey(key: string | null): void {
-  try {
-    if (key && key.trim()) {
-      sessionStorage.setItem(STORAGE_KEY, key.trim());
-    } else {
-      sessionStorage.removeItem(STORAGE_KEY);
-    }
-  } catch {
-    // Ignore storage quota/security restrictions in sandboxes.
-  }
-
-  // Dispatch event for UI reactivity.
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent('edusec-auth-change', {
-        detail: { key: key?.trim() || null },
-      })
-    );
-  }
+export function setCsrfToken(token: string | null): void {
+  inMemoryCsrfToken = token && token.trim() ? token.trim() : null;
 }
 
 /**
- * Build authorization headers for sensitive and administrative mutations.
+ * Retrieve the active in-memory CSRF token.
  */
-export function getAuthHeaders(): Record<string, string> {
-  const key = getAdminKey();
+export function getCsrfToken(): string | null {
+  return inMemoryCsrfToken;
+}
 
-  if (!key) {
-    return {};
-  }
-
-  return {
-    Authorization: `Bearer ${key}`,
-    'X-EduSec-Admin-Key': key,
+/**
+ * Register a listener invoked whenever an authenticated API call returns HTTP 401.
+ */
+export function subscribeUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
   };
+}
+
+/**
+ * Clear in-memory CSRF token and notify subscribers that the session is no longer valid.
+ */
+export function notifyUnauthorized(): void {
+  setCsrfToken(null);
+  unauthorizedListeners.forEach((listener) => listener());
+}
+
+/**
+ * Build request headers with Content-Type and conditional X-EduSec-CSRF.
+ * Attaches X-EduSec-CSRF strictly on state-changing administrator requests
+ * (never on GET/HEAD/OPTIONS or /auth/login).
+ */
+export function buildRequestHeaders(
+  method: string,
+  endpoint: string,
+  customHeaders?: HeadersInit
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+
+  if (customHeaders) {
+    new Headers(customHeaders).forEach((value, key) => {
+      headers[key] = value;
+    });
+  }
+
+  const upperMethod = method.toUpperCase();
+  const isStateChanging = upperMethod !== 'GET' && upperMethod !== 'HEAD' && upperMethod !== 'OPTIONS';
+  const normalizedUrl = resolveApiUrl(endpoint);
+  const isLoginRequest = normalizedUrl === '/api/v1/auth/login';
+
+  if (isStateChanging && !isLoginRequest && inMemoryCsrfToken) {
+    headers['X-EduSec-CSRF'] = inMemoryCsrfToken;
+  }
+
+  return headers;
 }

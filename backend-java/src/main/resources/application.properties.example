@@ -55,28 +55,47 @@ server.tomcat.max-connections=50
 edusec.cors.allowed-origins=${EDUSEC_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,http://127.0.0.1:3000}
 
 # -----------------------------------------------------------------------------
-# Reverse Proxy & Network Identity Configuration
+# Reverse Proxy & Cloudflare Worker Boundary Configuration
 # -----------------------------------------------------------------------------
+# Set true in production (mandatory when spring.profiles.active=prod/production)
+edusec.security.proxy.require-secret=${EDUSEC_PROXY_REQUIRE_SECRET:false}
+# High-entropy shared secret sent by Cloudflare Worker in X-EduSec-Proxy-Secret
+edusec.security.proxy.secret=${EDUSEC_PROXY_SECRET:}
 # Comma-separated list of trusted upstream reverse-proxy IP addresses or CIDR subnets
-# e.g., EDUSEC_TRUSTED_PROXIES=127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 edusec.security.proxy.trusted-proxies=${EDUSEC_TRUSTED_PROXIES:127.0.0.1,::1}
 
 # -----------------------------------------------------------------------------
-# Authentication & Access Control
+# Single-Administrator Authentication, Sessions & CSRF
 # -----------------------------------------------------------------------------
-# Set to false to disable authentication in isolated local development
+# Set false only in isolated non-production development/test runs
 edusec.auth.enabled=${EDUSEC_AUTH_ENABLED:true}
 
-# Secret token for administrative SOC analyst operations (create/update incidents, run detections)
-# In production, set a strong, random 256-bit token via EDUSEC_AUTH_ADMIN_KEY
-edusec.auth.admin-key=${EDUSEC_AUTH_ADMIN_KEY:}
+# Single administrator username and BCrypt password hash ($2a$, $2b$, or $2y$)
+edusec.auth.admin.username=${EDUSEC_ADMIN_USERNAME:}
+edusec.auth.admin.password-hash=${EDUSEC_ADMIN_PASSWORD_HASH:}
 
-# Dedicated secret token for automated event ingestion collectors (optional; falls back to admin key)
+# Dedicated secret token for automated Linux collector event ingestion (POST /api/v1/events)
 edusec.auth.ingest-key=${EDUSEC_AUTH_INGEST_KEY:}
 
-# Public Demo Mode: If true, allows unauthenticated read-only inspection of demo events/alerts/incidents.
-# Defaults to true for academic demonstration prototypes. Set to false for private SOC operations.
-edusec.auth.public-demo-mode=${EDUSEC_PUBLIC_DEMO_MODE:true}
+# Trusted Origin/Referer allowlist for login and state-changing administrator requests
+edusec.auth.trusted-origins=${EDUSEC_TRUSTED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,https://edusec.sauravdhapola17.workers.dev}
+
+# Optional dedicated HMAC key for session-bound CSRF token recovery across restarts
+edusec.auth.csrf-secret=${EDUSEC_CSRF_SECRET:}
+
+# Session lifecycle defaults (8h absolute lifetime, 30m idle timeout, 60s write throttle)
+edusec.auth.session.absolute-lifetime=${EDUSEC_SESSION_ABSOLUTE_LIFETIME:8h}
+edusec.auth.session.idle-timeout=${EDUSEC_SESSION_IDLE_TIMEOUT:30m}
+edusec.auth.session.touch-throttle=${EDUSEC_SESSION_TOUCH_THROTTLE:60s}
+
+# HttpOnly session cookie configuration
+# For local HTTP development ONLY, set:
+#   EDUSEC_SESSION_COOKIE_NAME=edusec_session
+#   EDUSEC_SESSION_COOKIE_SECURE=false
+# Production mandates __Host-edusec_session and Secure=true (Path=/, HttpOnly=true, SameSite=Lax, no Domain).
+edusec.auth.cookie.name=${EDUSEC_SESSION_COOKIE_NAME:__Host-edusec_session}
+edusec.auth.cookie.secure=${EDUSEC_SESSION_COOKIE_SECURE:true}
+edusec.auth.cookie.same-site=${EDUSEC_SESSION_COOKIE_SAME_SITE:Lax}
 
 # -----------------------------------------------------------------------------
 # Security & Error Response Hardening

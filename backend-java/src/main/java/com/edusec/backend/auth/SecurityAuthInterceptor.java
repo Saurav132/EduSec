@@ -1,5 +1,7 @@
 package com.edusec.backend.auth;
 
+import com.edusec.backend.model.AdminSession;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
@@ -7,14 +9,25 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.Optional;
 
 /**
- * Lightweight HTTP security interceptor enforcing role-based authentication
- * across sensitive and administrative REST endpoints while keeping
- * public dashboard inspection read-only.
+ * Default-deny HTTP security interceptor enforcing:
+ * 1. Minimal public health endpoint (GET /api/v1/health).
+ * 2. Collector event ingestion using X-EduSec-Ingest-Key strictly on POST /api/v1/events.
+ * 3. Trusted Cloudflare Worker proxy boundary verification (X-EduSec-Proxy-Secret) when required.
+ * 4. Database-backed HttpOnly session cookie validation and Origin/Referer + X-EduSec-CSRF checks
+ *    across all administrator endpoints.
  */
 @Component
 public class SecurityAuthInterceptor implements HandlerInterceptor {
+
+    public static final String HEADER_PROXY_SECRET = "X-EduSec-Proxy-Secret";
+    public static final String HEADER_INGEST_KEY = "X-EduSec-Ingest-Key";
+    public static final String HEADER_CSRF_TOKEN = "X-EduSec-CSRF";
+    public static final String ATTR_ADMIN_SESSION = "edusec.auth.session";
+    public static final String ATTR_RAW_SESSION_TOKEN = "edusec.auth.rawSessionToken";
 
     private final AuthService authService;
 
@@ -24,46 +37,25 @@ public class SecurityAuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        // Preflight CORS requests are always permitted
-        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
-            return true;
-        }
-
-        if (!authService.isAuthEnabled()) {
+        String method = request.getMethod() != null ? request.getMethod().toUpperCase() : "GET";
+        if ("OPTIONS".equals(method)) {
             return true;
         }
 
         String path = request.getRequestURI();
-        String method = request.getMethod().toUpperCase();
 
-        // 1. Health check & verification endpoints are public
-        if (path.equals("/api/v1/health") || path.startsWith("/api/v1/auth/verify")) {
+        // 1. Minimal public health check endpoint (kept accessible for direct health probes)
+        if ("GET".equals(method) && "/api/v1/health".equals(path)) {
             return true;
         }
 
-        // 2. Public Read-Only Inspection for Demo Dashboard (Conditional on publicDemoMode)
-        if ("GET".equals(method)) {
-            if (path.startsWith("/api/v1/events") ||
-                path.startsWith("/api/v1/alerts") ||
-                path.startsWith("/api/v1/incidents")) {
-                if (authService.isPublicDemoMode()) {
-                    return true;
-                }
-                // If public demo mode is disabled, continue to enforce authentication
+        // 2. Dedicated collector ingestion credential path on POST /api/v1/events
+        String ingestKey = request.getHeader(HEADER_INGEST_KEY);
+        if ("POST".equals(method) && "/api/v1/events".equals(path) && ingestKey != null && !ingestKey.isEmpty()) {
+            if (!authService.isAuthEnabled()) {
+                return true;
             }
-        }
-
-        // 3. Extract candidate token from standard headers (preserves raw bytes without trimming)
-        String token = extractToken(request);
-
-        // 4. Ingestion Endpoint: accepts either ingest key or admin key
-        if ("POST".equals(method) && path.equals("/api/v1/events")) {
-            if (token == null || token.isEmpty()) {
-                sendJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
-                    "Authentication required. Event ingestion requires a valid ingest or admin key.");
-                return false;
-            }
-            if (authService.isValidIngestKey(token)) {
+            if (authService.isValidIngestKey(ingestKey)) {
                 return true;
             }
             sendJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
@@ -71,45 +63,92 @@ public class SecurityAuthInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        // 5. Sensitive Write and Administrative Endpoints: require Admin Key
-        if (token == null || token.isEmpty()) {
-            sendJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
-                "Authentication required. Administrator privileges required for this operation.");
-            return false;
+        // 3. Trusted Worker proxy boundary check (when required, e.g., production)
+        if (authService.isProxySecretRequired()) {
+            String proxySecret = request.getHeader(HEADER_PROXY_SECRET);
+            if (!authService.isValidProxySecret(proxySecret)) {
+                sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Forbidden. Trusted proxy boundary authentication required.");
+                return false;
+            }
         }
 
-        if (authService.isValidAdminKey(token)) {
+        // 4. Local/isolated test bypass when authentication is explicitly disabled
+        if (!authService.isAuthEnabled()) {
             return true;
         }
 
-        // If caller used an ingest key for an admin endpoint, return 403 Forbidden
-        if (authService.isValidIngestKey(token)) {
+        // 5. Collector ingest credentials are strictly forbidden on non-ingestion routes
+        if (ingestKey != null && !ingestKey.isEmpty() && authService.isValidIngestKey(ingestKey)) {
             sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
-                "Forbidden. Ingestion credentials cannot perform administrative or incident modifications.");
+                "Forbidden. Collector credentials cannot access dashboard or administrative endpoints.");
             return false;
         }
 
-        sendJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
-            "Invalid administrator authentication credentials.");
-        return false;
+        // 6. Login endpoint: public within trusted proxy boundary, protected against cross-origin login CSRF
+        if ("POST".equals(method) && "/api/v1/auth/login".equals(path)) {
+            if (!authService.isTrustedRequestOrigin(request)) {
+                sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Forbidden. Invalid or missing request origin.");
+                return false;
+            }
+            return true;
+        }
+
+        // 7. Default-deny: all other endpoints require an active administrator session cookie
+        String rawSessionToken = extractSessionCookie(request, authService.getCookieName());
+        if (rawSessionToken == null || rawSessionToken.isEmpty()) {
+            sendJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                "Authentication required.");
+            return false;
+        }
+
+        Instant now = authService.now();
+        Optional<AdminSession> activeSession = authService.validateActiveSession(rawSessionToken, now);
+        if (activeSession.isEmpty()) {
+            sendJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                "Session is invalid, expired, or revoked.");
+            return false;
+        }
+
+        AdminSession session = activeSession.get();
+
+        // 8. CSRF + Origin/Referer protection on all state-changing administrator requests
+        if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            if (!authService.isTrustedRequestOrigin(request)) {
+                sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Forbidden. Invalid or missing request origin.");
+                return false;
+            }
+
+            String csrfToken = request.getHeader(HEADER_CSRF_TOKEN);
+            if (!authService.isValidCsrfToken(csrfToken, session)) {
+                sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Forbidden. Invalid or missing CSRF token.");
+                return false;
+            }
+        }
+
+        request.setAttribute(ATTR_ADMIN_SESSION, session);
+        request.setAttribute(ATTR_RAW_SESSION_TOKEN, rawSessionToken);
+
+        // 9. Throttled last_seen_at update (skipped on logout since session is about to be revoked)
+        if (!"/api/v1/auth/logout".equals(path)) {
+            authService.touchSessionIfStale(session.id(), now);
+        }
+
+        return true;
     }
 
-    private String extractToken(HttpServletRequest request) {
-        String authHeader = request.getHeader("Authorization");
-        if (authHeader != null && authHeader.toLowerCase().startsWith("bearer ")) {
-            return authHeader.substring(7);
+    private String extractSessionCookie(HttpServletRequest request, String cookieName) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null || cookieName == null || cookieName.isBlank()) {
+            return null;
         }
-        String adminKey = request.getHeader("X-EduSec-Admin-Key");
-        if (adminKey != null && !adminKey.isEmpty()) {
-            return adminKey;
-        }
-        String ingestKey = request.getHeader("X-EduSec-Ingest-Key");
-        if (ingestKey != null && !ingestKey.isEmpty()) {
-            return ingestKey;
-        }
-        String apiKey = request.getHeader("X-EduSec-API-Key");
-        if (apiKey != null && !apiKey.isEmpty()) {
-            return apiKey;
+        for (Cookie cookie : cookies) {
+            if (cookieName.equals(cookie.getName()) && cookie.getValue() != null && !cookie.getValue().isEmpty()) {
+                return cookie.getValue();
+            }
         }
         return null;
     }
@@ -118,8 +157,7 @@ public class SecurityAuthInterceptor implements HandlerInterceptor {
         response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        // Escape quotes safely
-        String safeMessage = message.replace("\"", "\\\"");
+        String safeMessage = message.replace("\\", "\\\\").replace("\"", "\\\"");
         response.getWriter().write("{\"detail\":\"" + safeMessage + "\"}");
         response.getWriter().flush();
     }

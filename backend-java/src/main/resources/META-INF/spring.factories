@@ -1,1 +1,2 @@
+org.springframework.boot.EnvironmentPostProcessor=com.edusec.backend.auth.LocalEnvEnvironmentPostProcessor
 org.springframework.boot.env.EnvironmentPostProcessor=com.edusec.backend.storage.SQLiteStorageEnvironmentPostProcessor

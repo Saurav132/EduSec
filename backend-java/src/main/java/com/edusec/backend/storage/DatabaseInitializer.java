@@ -208,6 +208,23 @@ public class DatabaseInitializer implements InitializingBean {
 
         jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_incident_timeline_incident_id ON incident_timeline(incident_id);");
 
+        // 7. Create admin_sessions table (SQLite parity with Flyway V2)
+        jdbcTemplate.execute("""
+            CREATE TABLE IF NOT EXISTS admin_sessions (
+                id TEXT PRIMARY KEY,
+                username TEXT NOT NULL,
+                token_hash TEXT NOT NULL,
+                csrf_token_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT
+            );
+        """);
+
+        jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions(token_hash);");
+        jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at ON admin_sessions(expires_at);");
+
         log.info("EduSec SQLite schema initialization complete.");
     }
 }

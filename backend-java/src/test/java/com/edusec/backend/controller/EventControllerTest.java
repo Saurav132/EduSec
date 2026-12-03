@@ -1,5 +1,6 @@
 package com.edusec.backend.controller;
 
+import com.edusec.backend.service.SecurityEventService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,9 +10,19 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -27,6 +38,9 @@ class EventControllerTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private SecurityEventService securityEventService;
 
     @BeforeEach
     void setUp() {
@@ -290,5 +304,235 @@ class EventControllerTest {
         mockMvc.perform(get("/api/v1/events/non-existent-event-12345"))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.detail", is("Security event 'non-existent-event-12345' not found")));
+    }
+
+    @Test
+    void identicalDuplicateEventReturns200WithoutIncrementingGenerationOrOverwriting() throws Exception {
+        String payload1 = """
+            {
+                "id": "idem-evt-001",
+                "event_type": "authentication",
+                "timestamp": "2026-10-16T10:00:00Z",
+                "source_ip": "198.51.100.42",
+                "username": "alice",
+                "outcome": "failure",
+                "asset_id": "host-01",
+                "metadata": {"port": 22, "proto": "ssh"}
+            }
+        """;
+
+        // Equivalent payload with +05:30 offset for the exact same UTC instant and reordered metadata keys
+        String payload2Equivalent = """
+            {
+                "id": "idem-evt-001",
+                "event_type": "authentication",
+                "timestamp": "2026-10-16T15:30:00+05:30",
+                "source_ip": "198.51.100.42",
+                "username": "alice",
+                "outcome": "failed",
+                "asset_id": "host-01",
+                "metadata": {"proto": "ssh", "port": 22}
+            }
+        """;
+
+        long genBefore = securityEventService.getEventIngestionGeneration();
+
+        String createdResponse = mockMvc.perform(post("/api/v1/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload1))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.id", is("idem-evt-001")))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+        long genAfterCreate = securityEventService.getEventIngestionGeneration();
+        assertEquals(genBefore + 1, genAfterCreate);
+
+        String duplicateResponse = mockMvc.perform(post("/api/v1/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload2Equivalent))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id", is("idem-evt-001")))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+        assertEquals(createdResponse, duplicateResponse, "Duplicate response must return original event unchanged");
+        assertEquals(genAfterCreate, securityEventService.getEventIngestionGeneration(), "Duplicate must not increment generation");
+
+        Integer rowCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM security_events WHERE id = 'idem-evt-001'", Integer.class);
+        assertEquals(1, rowCount);
+    }
+
+    @Test
+    void conflictingDuplicateEventReturns409AndPreservesOriginalRecord() throws Exception {
+        String original = """
+            {
+                "id": "conflict-evt-001",
+                "event_type": "authentication",
+                "timestamp": "2026-10-16T10:00:00Z",
+                "source_ip": "198.51.100.42",
+                "username": "alice",
+                "outcome": "failure",
+                "asset_id": "host-01",
+                "metadata": {"attempt": 1}
+            }
+        """;
+
+        mockMvc.perform(post("/api/v1/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(original))
+            .andExpect(status().isCreated());
+
+        // Conflicting outcome
+        String conflictingOutcome = """
+            {
+                "id": "conflict-evt-001",
+                "event_type": "authentication",
+                "timestamp": "2026-10-16T10:00:00Z",
+                "source_ip": "198.51.100.42",
+                "username": "alice",
+                "outcome": "success",
+                "asset_id": "host-01",
+                "metadata": {"attempt": 1}
+            }
+        """;
+
+        mockMvc.perform(post("/api/v1/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(conflictingOutcome))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").exists());
+
+        // Conflicting metadata
+        String conflictingMeta = """
+            {
+                "id": "conflict-evt-001",
+                "event_type": "authentication",
+                "timestamp": "2026-10-16T10:00:00Z",
+                "source_ip": "198.51.100.42",
+                "username": "alice",
+                "outcome": "failure",
+                "asset_id": "host-01",
+                "metadata": {"attempt": 2}
+            }
+        """;
+
+        mockMvc.perform(post("/api/v1/events")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(conflictingMeta))
+            .andExpect(status().isConflict());
+
+        // Original record preserved
+        mockMvc.perform(get("/api/v1/events/conflict-evt-001"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.outcome", is("failure")))
+            .andExpect(jsonPath("$.metadata.attempt", is(1)));
+    }
+
+    @Test
+    void concurrentIdenticalAndConflictingEventRequestsAreAtomic() throws Exception {
+        int identicalThreads = 8;
+        ExecutorService executor = Executors.newFixedThreadPool(identicalThreads);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        CountDownLatch doneLatch = new CountDownLatch(identicalThreads);
+        List<Integer> statuses = Collections.synchronizedList(new ArrayList<>());
+
+        String payload = """
+            {
+                "id": "concurrent-idem-001",
+                "event_type": "authentication",
+                "timestamp": "2026-10-16T11:00:00Z",
+                "source_ip": "203.0.113.10",
+                "username": "bob",
+                "outcome": "failure",
+                "metadata": {"seq": 1}
+            }
+        """;
+
+        for (int i = 0; i < identicalThreads; i++) {
+            executor.submit(() -> {
+                try {
+                    startLatch.await();
+                    int code = mockMvc.perform(post("/api/v1/events")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(payload))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+                    statuses.add(code);
+                } catch (Exception e) {
+                    statuses.add(500);
+                } finally {
+                    doneLatch.countDown();
+                }
+            });
+        }
+
+        startLatch.countDown();
+        assertTrue(doneLatch.await(10, TimeUnit.SECONDS));
+        executor.shutdown();
+
+        long createdCount = statuses.stream().filter(s -> s == 201).count();
+        long okCount = statuses.stream().filter(s -> s == 200).count();
+        assertEquals(1, createdCount, "Exactly one concurrent request must return 201 Created");
+        assertEquals(identicalThreads - 1, okCount, "Remaining concurrent duplicates must return 200 OK");
+
+        // Concurrent conflicting requests against a fresh ID
+        int conflictThreads = 6;
+        ExecutorService conflictExec = Executors.newFixedThreadPool(conflictThreads);
+        CountDownLatch conflictStart = new CountDownLatch(1);
+        CountDownLatch conflictDone = new CountDownLatch(conflictThreads);
+        List<Integer> conflictStatuses = Collections.synchronizedList(new ArrayList<>());
+
+        String payloadA = """
+            {
+                "id": "concurrent-conflict-001",
+                "event_type": "authentication",
+                "timestamp": "2026-10-16T11:05:00Z",
+                "source_ip": "203.0.113.11",
+                "username": "carol",
+                "outcome": "failure"
+            }
+        """;
+        String payloadB = """
+            {
+                "id": "concurrent-conflict-001",
+                "event_type": "authentication",
+                "timestamp": "2026-10-16T11:05:00Z",
+                "source_ip": "203.0.113.11",
+                "username": "carol",
+                "outcome": "success"
+            }
+        """;
+
+        for (int i = 0; i < conflictThreads; i++) {
+            final String body = (i % 2 == 0) ? payloadA : payloadB;
+            conflictExec.submit(() -> {
+                try {
+                    conflictStart.await();
+                    int code = mockMvc.perform(post("/api/v1/events")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                        .andReturn()
+                        .getResponse()
+                        .getStatus();
+                    conflictStatuses.add(code);
+                } catch (Exception e) {
+                    conflictStatuses.add(500);
+                } finally {
+                    conflictDone.countDown();
+                }
+            });
+        }
+
+        conflictStart.countDown();
+        assertTrue(conflictDone.await(10, TimeUnit.SECONDS));
+        conflictExec.shutdown();
+
+        assertEquals(1, conflictStatuses.stream().filter(s -> s == 201).count());
+        assertEquals(conflictThreads / 2 - 1, conflictStatuses.stream().filter(s -> s == 200).count());
+        assertEquals(conflictThreads / 2, conflictStatuses.stream().filter(s -> s == 409).count());
     }
 }

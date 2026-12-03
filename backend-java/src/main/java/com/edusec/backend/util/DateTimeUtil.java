@@ -14,6 +14,9 @@ import java.time.format.DateTimeParseException;
  */
 public final class DateTimeUtil {
 
+    private static final DateTimeFormatter FIXED_UTC_MILLIS_FORMATTER =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
+
     private DateTimeUtil() {}
 
     /**
@@ -55,5 +58,17 @@ public final class DateTimeUtil {
             return null;
         }
         return DateTimeFormatter.ISO_INSTANT.format(instant);
+    }
+
+    /**
+     * Formats an Instant into fixed-width 24-character UTC ISO-8601 millisecond string
+     * (e.g., 2026-10-15T08:30:00.000Z) so lexicographical SQL ordering is exact across
+     * PostgreSQL and SQLite.
+     */
+    public static String toFixedUtcIsoString(Instant instant) {
+        if (instant == null) {
+            return null;
+        }
+        return FIXED_UTC_MILLIS_FORMATTER.format(instant);
     }
 }
