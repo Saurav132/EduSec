@@ -1,58 +1,49 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Menu,
-  RotateCw,
-  Zap,
-  Clock,
-  ShieldCheck,
-  AlertCircle,
-  Database,
-  LogOut,
-  UserCheck,
-} from 'lucide-react';
-import type { HealthResponse } from '../../types';
-import { formatIstClock } from '../../utils/dateUtils';
+import React, { useState } from 'react';
+import { LogOut, Menu, Moon, Shield, Sun, X } from 'lucide-react';
+import type { HealthResponse, NavigationTab } from '../../types';
+import { API_BASE_URL } from '../../api/config';
+import { useTheme } from '../../context/useTheme';
 
 interface HeaderProps {
-  onMobileMenuToggle: () => void;
-  pageTitle: string;
-  pageSubtitle?: string;
+  currentTab?: NavigationTab;
+  onTabChange?: (tab: NavigationTab) => void;
   health: HealthResponse | null;
-  loading: boolean;
-  onRefresh: () => void;
-  onRunDetection: () => Promise<void>;
-  runningDetection: boolean;
-  autoRefreshEnabled?: boolean;
-  onToggleAutoRefresh?: () => void;
+  backendOnline?: boolean;
+  alertsCount?: number;
+  incidentsCount?: number;
   username?: string | null;
   onLogout: () => Promise<void> | void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  onMobileMenuToggle,
-  pageTitle,
-  pageSubtitle,
+  currentTab = 'overview',
+  onTabChange,
   health,
-  loading,
-  onRefresh,
-  onRunDetection,
-  runningDetection,
-  autoRefreshEnabled = true,
-  onToggleAutoRefresh,
+  backendOnline,
+  alertsCount = 0,
+  incidentsCount = 0,
   username,
   onLogout,
 }) => {
-  const [istTime, setIstTime] = useState<string>('');
-  const [loggingOut, setLoggingOut] = useState<boolean>(false);
+  const { theme, toggleTheme } = useTheme();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  useEffect(() => {
-    const updateTime = () => {
-      setIstTime(formatIstClock(new Date()));
-    };
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
+  const isHealthy = health ? health.status === 'healthy' && health.database?.ready === true : Boolean(backendOnline);
+
+  const navItems: { id: NavigationTab; label: string; count?: number }[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'events', label: 'Security Events' },
+    { id: 'alerts', label: 'Alerts', count: alertsCount > 0 ? alertsCount : undefined },
+    { id: 'incidents', label: 'Incidents', count: incidentsCount > 0 ? incidentsCount : undefined },
+  ];
+
+  const handleSelectTab = (tab: NavigationTab) => {
+    setMobileMenuOpen(false);
+    if (onTabChange) {
+      onTabChange(tab);
+    }
+  };
 
   const handleLogoutClick = async () => {
     if (loggingOut) return;
@@ -64,133 +55,183 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
-  const isHealthy = health?.status === 'healthy';
-  const isDbReady = health?.database?.ready === true;
+  const connectivityTooltip =
+    health?.database?.details
+      ? `${health.database.details} (${API_BASE_URL})`
+      : isHealthy
+        ? `Backend healthy (${API_BASE_URL})`
+        : `Backend unreachable (${API_BASE_URL})`;
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-[#E4E4E7] bg-white px-4 sm:px-6">
-      {/* Left title & hamburger */}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={onMobileMenuToggle}
-          className="rounded-lg p-2 text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B] lg:hidden"
-          aria-label="Open navigation menu"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-
-        <div>
-          <h1 className="text-base font-semibold tracking-wide text-[#18181B] sm:text-lg">
-            {pageTitle}
-          </h1>
-          {pageSubtitle && (
-            <p className="hidden text-xs text-[#71717A] sm:block">{pageSubtitle}</p>
-          )}
-        </div>
-      </div>
-
-      {/* Right status & actions */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {/* IST Clock for SOC operators */}
-        <div
-          className="hidden items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-zinc-50 px-2.5 py-1 text-xs text-[#18181B] md:flex"
-          title="Indian Standard Time (Asia/Kolkata, UTC+05:30)"
-        >
-          <Clock className="h-3.5 w-3.5 text-[#71717A]" />
-          <span className="font-mono text-[11px] font-medium">{istTime}</span>
-        </div>
-
-        {/* Database Health Badge */}
-        <div
-          className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${isHealthy && isDbReady
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-red-200 bg-red-50 text-red-800'
-            }`}
-          title={health?.database?.details || 'Backend status'}
-        >
-          {isHealthy && isDbReady ? (
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-          ) : (
-            <AlertCircle className="h-3.5 w-3.5 text-red-600" />
-          )}
-          <span className="hidden sm:inline">
-            {isHealthy && isDbReady ? 'Ready' : 'Degraded'}
-          </span>
-          <Database className="h-3 w-3 opacity-60" />
-        </div>
-
-        {/* Authenticated Administrator Badge */}
-        {username && (
-          <div
-            className="hidden sm:flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800"
-            title={`Signed in as administrator ${username}`}
-          >
-            <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span className="max-w-[110px] truncate">{username}</span>
-          </div>
-        )}
-
-        {/* Trigger Detection Run */}
-        <button
-          onClick={onRunDetection}
-          disabled={runningDetection || !isHealthy}
-          className="flex items-center gap-1.5 rounded-md border border-[#EAB308] bg-[#FACC15] hover:bg-[#EAB308] px-3.5 py-1.5 text-xs font-semibold text-[#18181B] shadow-xs transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-          title="Execute detection engine over stored security events"
-        >
-          <Zap className={`h-3.5 w-3.5 ${runningDetection ? 'animate-bounce text-[#18181B]' : 'text-[#18181B]'}`} />
-          <span className="hidden sm:inline">
-            {runningDetection ? 'Running...' : 'Run Detection'}
-          </span>
-        </button>
-
-        {/* Auto-Refresh Toggle */}
-        {onToggleAutoRefresh && (
+    <header className="sticky top-0 z-30 w-full border-b border-[var(--edusec-border)] bg-[var(--edusec-bg-main)]">
+      <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center justify-between px-4 sm:px-6 lg:px-8">
+        {/* Left: Brand Logo + Wordmark (20px) */}
+        <div className="flex items-center gap-8">
           <button
             type="button"
-            onClick={onToggleAutoRefresh}
-            role="switch"
-            aria-checked={autoRefreshEnabled}
-            aria-label={`Toggle automatic dashboard refresh (currently ${autoRefreshEnabled ? 'enabled' : 'disabled'})`}
-            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition cursor-pointer select-none ${autoRefreshEnabled
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                : 'border-[#E4E4E7] bg-white text-[#71717A] hover:bg-zinc-50 hover:text-[#18181B]'
-              }`}
-            title={`Toggle 5s auto-refresh for active view (${autoRefreshEnabled ? 'Enabled' : 'Paused'})`}
+            onClick={() => handleSelectTab('overview')}
+            className="flex items-center gap-2.5 text-left text-[var(--edusec-text-primary)] focus:outline-hidden cursor-pointer"
           >
-            <span
-              className={`inline-block h-2 w-2 rounded-full transition-colors ${autoRefreshEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-300'
-                }`}
-            />
-            <span className="font-mono text-[11px] font-medium hidden sm:inline">
-              {autoRefreshEnabled ? 'Auto 5s' : 'Auto Off'}
+            <span className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] text-[var(--edusec-text-primary)]">
+              <Shield className="h-4 w-4 stroke-[2]" />
+            </span>
+            <span className="text-[20px] font-semibold tracking-tight text-[var(--edusec-text-primary)]">
+              EduSec
             </span>
           </button>
-        )}
 
-        {/* Refresh button */}
-        <button
-          onClick={onRefresh}
-          disabled={loading}
-          className="rounded-md border border-[#E4E4E7] bg-white p-1.5 text-[#71717A] transition hover:bg-zinc-50 hover:text-[#18181B] disabled:opacity-50"
-          title="Refresh dashboard telemetry"
-          aria-label="Refresh dashboard telemetry"
-        >
-          <RotateCw className={`h-4 w-4 ${loading ? 'animate-spin text-[#A16207]' : ''}`} />
-        </button>
+          {/* Middle: Horizontal Underline Navigation (15px) */}
+          <nav aria-label="Primary" className="hidden h-14 items-stretch gap-7 md:flex">
+            {navItems.map((item) => {
+              const active = currentTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex items-center gap-1.5 border-b-2 px-0.5 text-[15px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'border-[var(--edusec-text-primary)] text-[var(--edusec-text-primary)]'
+                      : 'border-transparent text-[var(--edusec-text-secondary)] hover:text-[var(--edusec-text-primary)]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {typeof item.count === 'number' && (
+                    <span className="text-[13px] font-normal text-[var(--edusec-text-secondary)] tabular-nums">
+                      ({item.count})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
-        {/* Logout button */}
-        <button
-          type="button"
-          onClick={handleLogoutClick}
-          disabled={loggingOut}
-          className="flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#18181B] transition hover:bg-zinc-100 disabled:opacity-50"
-          title="Sign out and revoke session"
-          aria-label="Log out"
-        >
-          <LogOut className="h-3.5 w-3.5 text-[#71717A]" />
-          <span className="hidden md:inline">{loggingOut ? 'Signing out...' : 'Sign Out'}</span>
-        </button>
+        {/* Right: Connectivity + Theme Toggle + Admin Profile + Logout */}
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          {/* Connectivity Indicator */}
+          <div
+            className="hidden sm:flex items-center gap-2 text-[14px] text-[var(--edusec-text-secondary)] pr-1"
+            title={connectivityTooltip}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                isHealthy ? 'bg-emerald-600 dark:bg-emerald-500' : 'bg-red-600 dark:bg-red-500'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="font-medium text-[var(--edusec-text-primary)]">
+              {isHealthy ? 'Connected' : 'Degraded'}
+            </span>
+          </div>
+
+          {/* Theme Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex h-9 w-9 items-center justify-center rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] text-[var(--edusec-text-secondary)] hover:bg-[var(--edusec-bg-secondary)] hover:text-[var(--edusec-text-primary)] transition-colors cursor-pointer"
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
+          {/* Administrator Profile */}
+          {username && (
+            <div
+              className="hidden sm:flex items-center border-l border-[var(--edusec-border)] pl-3 text-[14px]"
+              title={`Signed in as administrator ${username}`}
+            >
+              <span className="font-medium text-[var(--edusec-text-primary)] max-w-[120px] truncate">
+                {username}
+              </span>
+            </div>
+          )}
+
+          {/* Logout */}
+          <button
+            type="button"
+            onClick={handleLogoutClick}
+            disabled={loggingOut}
+            className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3 text-[14px] font-medium text-[var(--edusec-text-primary)] hover:bg-[var(--edusec-bg-secondary)] transition-colors disabled:opacity-50 cursor-pointer"
+            title="Sign out and revoke session"
+            aria-label="Sign Out"
+          >
+            <LogOut className="h-4 w-4 text-[var(--edusec-text-secondary)]" />
+            <span>{loggingOut ? 'Signing out...' : 'Sign Out'}</span>
+          </button>
+
+          {/* Mobile Hamburger Menu Button */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="flex h-9 w-9 items-center justify-center rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] text-[var(--edusec-text-secondary)] hover:bg-[var(--edusec-bg-secondary)] hover:text-[var(--edusec-text-primary)] md:hidden cursor-pointer"
+            aria-expanded={mobileMenuOpen}
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          >
+            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
+        </div>
       </div>
+
+      {/* Responsive Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="border-t border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-4 py-3 md:hidden">
+          <nav aria-label="Mobile Navigation" className="flex flex-col space-y-1">
+            {navItems.map((item) => {
+              const active = currentTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex w-full items-center justify-between border-l-2 px-3 py-2.5 text-left text-[15px] font-medium transition-colors ${
+                    active
+                      ? 'border-[var(--edusec-text-primary)] bg-[var(--edusec-bg-secondary)] text-[var(--edusec-text-primary)]'
+                      : 'border-transparent text-[var(--edusec-text-secondary)] hover:text-[var(--edusec-text-primary)]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {typeof item.count === 'number' && (
+                    <span className="text-[13px] text-[var(--edusec-text-secondary)] tabular-nums">
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="mt-3 flex items-center justify-between border-t border-[var(--edusec-border)] pt-3">
+            <div className="flex items-center gap-2 text-[14px]">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  isHealthy ? 'bg-emerald-600' : 'bg-red-600'
+                }`}
+              />
+              <span className="text-[var(--edusec-text-secondary)]">
+                {isHealthy ? 'Connected' : 'Degraded'}
+              </span>
+              {username && (
+                <span className="font-medium text-[var(--edusec-text-primary)]">
+                  · {username}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleLogoutClick}
+              disabled={loggingOut}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-[var(--edusec-border)] px-3 text-[14px] font-medium text-[var(--edusec-text-primary)] hover:bg-[var(--edusec-bg-secondary)] disabled:opacity-50"
+            >
+              <LogOut className="h-4 w-4 text-[var(--edusec-text-secondary)]" />
+              <span>{loggingOut ? 'Signing out...' : 'Sign Out'}</span>
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

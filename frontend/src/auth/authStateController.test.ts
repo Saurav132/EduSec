@@ -9,8 +9,12 @@ import { getCsrfToken, notifyUnauthorized, setCsrfToken } from '../api/config.ts
 import { AuthStateController, type AuthApiAdapter } from './authStateController.ts';
 import { LoginView } from '../components/auth/LoginView.tsx';
 import { Header } from '../components/common/Header.tsx';
-import { Sidebar } from '../components/common/Sidebar.tsx';
+import { OverviewView } from '../components/overview/OverviewView.tsx';
+import { EventsView } from '../components/events/EventsView.tsx';
+import { AlertsView } from '../components/alerts/AlertsView.tsx';
+import { IncidentsView } from '../components/incidents/IncidentsView.tsx';
 import { AuthProvider } from '../context/AuthContext.tsx';
+import { ThemeProvider } from '../context/ThemeContext.tsx';
 import App from '../App.tsx';
 
 describe('EduSec Frontend Authentication State Controller & UI Views', () => {
@@ -157,7 +161,7 @@ describe('EduSec Frontend Authentication State Controller & UI Views', () => {
     controller.dispose();
   });
 
-  it('renders single-admin login form and authenticated Header/Sidebar without Demo/Read-Only UI', () => {
+  it('renders single-admin login form and authenticated top navbar without Demo/Read-Only UI', () => {
     const loginHtml = renderToStaticMarkup(
       React.createElement(LoginView, { onLogin: async () => {} })
     );
@@ -171,38 +175,158 @@ describe('EduSec Frontend Authentication State Controller & UI Views', () => {
 
     const headerHtml = renderToStaticMarkup(
       React.createElement(Header, {
-        onMobileMenuToggle: () => {},
-        pageTitle: 'Security Operations Center',
+        currentTab: 'overview',
+        onTabChange: () => {},
         health: null,
-        loading: false,
-        onRefresh: () => {},
-        onRunDetection: async () => {},
-        runningDetection: false,
-        username: 'soc_admin',
+        backendOnline: true,
+        alertsCount: 2,
+        incidentsCount: 1,
+        username: 'admin',
         onLogout: async () => {},
       })
     );
-    assert.ok(headerHtml.includes('soc_admin'));
+    assert.ok(headerHtml.includes('EduSec'));
+    assert.ok(headerHtml.includes('Overview'));
+    assert.ok(headerHtml.includes('Security Events'));
+    assert.ok(headerHtml.includes('Alerts'));
+    assert.ok(headerHtml.includes('Incidents'));
+    assert.ok(headerHtml.includes('Connected'));
+    assert.ok(headerHtml.includes('Switch to dark theme'));
+    assert.ok(headerHtml.includes('admin'));
     assert.ok(headerHtml.includes('Sign Out'));
     assert.ok(!headerHtml.includes('Demo (Read-Only)'));
     assert.ok(!headerHtml.includes('Analyst Mode'));
+    assert.ok(!headerHtml.includes('127.0.0.1:8080'));
+    assert.ok(headerHtml.includes('aria-current="page"'));
+    assert.ok(headerHtml.includes('aria-label="Open navigation menu"'));
 
-    const sidebarHtml = renderToStaticMarkup(
-      React.createElement(Sidebar, {
-        currentTab: 'overview',
-        onTabChange: () => {},
-        mobileOpen: false,
-        onMobileClose: () => {},
-        backendOnline: true,
-        username: 'soc_admin',
-        onLogout: async () => {},
+    const overviewHtml = renderToStaticMarkup(
+      React.createElement(OverviewView, {
+        totalEvents: 12,
+        totalAlerts: 3,
+        openAlerts: 2,
+        criticalAlerts: 1,
+        highAlerts: 1,
+        recentEvents: [
+          {
+            id: 'evt-overview-1',
+            event_type: 'authentication',
+            timestamp: '2026-12-04T05:30:00Z',
+            source_ip: '203.0.113.10',
+            username: 'admin',
+            asset_id: 'host-1',
+            outcome: 'success',
+            metadata: {},
+            created_at: '2026-12-04T05:30:00Z',
+          },
+        ],
+        recentAlerts: [],
+        health: {
+          status: 'healthy',
+          app_name: 'EduSec',
+          api_version: '0.1.0',
+          database: { ready: true, details: 'OK' },
+        },
+        loading: false,
+        error: null,
+        onRefresh: () => {},
+        onNavigateTab: () => {},
+        onSelectEvent: () => {},
+        onSelectAlert: () => {},
+        onRunDetection: async () => {},
+        runningDetection: false,
       })
     );
-    assert.ok(sidebarHtml.includes('soc_admin'));
-    assert.ok(sidebarHtml.includes('Sign Out'));
-    assert.ok(sidebarHtml.includes('/api/v1'));
-    assert.ok(!sidebarHtml.includes('Demo (Read-Only)'));
-    assert.ok(!sidebarHtml.includes('127.0.0.1:8080'));
+    assert.ok(overviewHtml.includes('Overview'));
+    assert.ok(overviewHtml.includes('Operational'));
+    assert.ok(overviewHtml.includes('Stored Events'));
+    assert.ok(overviewHtml.includes('Recent Security Events'));
+    assert.ok(overviewHtml.includes('203.0.113.10'));
+    assert.ok(overviewHtml.includes('Inspect'));
+    assert.ok(!overviewHtml.includes('<linearGradient'));
+
+    // Verify ThemeProvider + Events/Alerts/Incidents & full-screen Investigation Modal render cleanly
+    const eventsModalHtml = renderToStaticMarkup(
+      React.createElement(
+        ThemeProvider,
+        null,
+        React.createElement(EventsView, {
+          events: [
+            {
+              id: 'evt-modal-1',
+              event_type: 'linux_auth',
+              timestamp: '2026-12-04T05:30:00Z',
+              source_ip: '127.0.0.1',
+              username: 'saurav',
+              asset_id: 'saurav',
+              outcome: 'success',
+              metadata: { action: 'session_opened', syslog_identifier: 'sudo', target_user: 'root' },
+              created_at: '2026-12-04T05:30:00Z',
+            },
+          ],
+          totalEvents: 1,
+          loading: false,
+          error: null,
+          page: 0,
+          pageSize: 50,
+          onPageChange: () => {},
+          onPageSizeChange: () => {},
+          onRefresh: () => {},
+          selectedEventId: 'evt-modal-1',
+          onSelectEvent: () => {},
+        })
+      )
+    );
+    assert.ok(eventsModalHtml.includes('fixed inset-0 z-50'));
+    assert.ok(eventsModalHtml.includes('Security Events'));
+
+    const alertsHtml = renderToStaticMarkup(
+      React.createElement(AlertsView, {
+        alerts: [],
+        totalAlerts: 0,
+        loading: false,
+        error: null,
+        severityFilter: 'all',
+        statusFilter: 'all',
+        onSeverityFilterChange: () => {},
+        onStatusFilterChange: () => {},
+        page: 0,
+        pageSize: 50,
+        onPageChange: () => {},
+        onRefresh: () => {},
+        selectedAlertId: null,
+        onSelectAlertId: () => {},
+        onRunDetection: async () => {},
+        runningDetection: false,
+      })
+    );
+    assert.ok(alertsHtml.includes('Alerts'));
+
+    const incidentsHtml = renderToStaticMarkup(
+      React.createElement(IncidentsView, {
+        incidents: [],
+        totalIncidents: 0,
+        loading: false,
+        error: null,
+        source: 'live_backend',
+        statusFilter: 'all',
+        severityFilter: 'all',
+        onStatusFilterChange: () => {},
+        onSeverityFilterChange: () => {},
+        page: 0,
+        pageSize: 50,
+        onPageChange: () => {},
+        onRefresh: () => {},
+        selectedIncidentId: null,
+        onSelectIncidentId: () => {},
+        onIncidentCreated: () => {},
+        onIncidentUpdated: () => {},
+        createModalOpen: false,
+        onCreateModalOpenChange: () => {},
+      })
+    );
+    assert.ok(incidentsHtml.includes('Incidents'));
+    assert.ok(incidentsHtml.includes('Create Incident'));
 
     // App gated under AuthProvider starts in loading state without rendering protected dashboard
     let fetchCalled = false;

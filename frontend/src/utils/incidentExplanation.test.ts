@@ -355,8 +355,8 @@ describe('EduSec Incident Explanation & Remediation Engine Tests', () => {
       })
     );
 
-    assert.ok(workspaceHtml.includes('lg:left-64'));
-    assert.ok(!workspaceHtml.includes('fixed inset-0'));
+    assert.ok(workspaceHtml.includes('fixed inset-0'));
+    assert.ok(!workspaceHtml.includes('lg:left-64'));
     assert.ok(workspaceHtml.includes('Back to Incidents'));
     assert.ok(workspaceHtml.includes('INC-2026-201'));
     assert.ok(workspaceHtml.includes('Brute-force test case A'));

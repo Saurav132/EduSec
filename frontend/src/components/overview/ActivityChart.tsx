@@ -1,16 +1,17 @@
 import React from 'react';
 import {
-  AreaChart,
-  Area,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   Tooltip,
   ResponsiveContainer,
   CartesianGrid,
 } from 'recharts';
-import { Activity, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Activity } from 'lucide-react';
 import type { SecurityEvent } from '../../types';
 import { formatIstTime, parseDate } from '../../utils/dateUtils';
+import { useTheme } from '../../context/useTheme';
 
 interface ActivityChartProps {
   events: SecurityEvent[];
@@ -26,12 +27,20 @@ interface ChartDataPoint {
 }
 
 export const ActivityChart: React.FC<ActivityChartProps> = ({ events, loading = false }) => {
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+
+  const gridStroke = isDark ? '#23252A' : '#ECEEF0';
+  const tickColor = isDark ? '#969AA2' : '#737373';
+  const axisStroke = isDark ? '#2C2E33' : '#E2E4E7';
+  const totalStroke = isDark ? '#ECEDEF' : '#171717';
+
   if (loading) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white p-6 shadow-xs">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#FACC15] border-t-transparent" />
-          <span className="text-xs text-[#71717A]">Loading event telemetry...</span>
+      <div className="flex h-60 items-center justify-center rounded-[6px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] p-6">
+        <div className="flex flex-col items-center gap-2">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-[var(--edusec-text-primary)] border-t-transparent" />
+          <span className="text-[14px] text-[var(--edusec-text-secondary)]">Loading event telemetry...</span>
         </div>
       </div>
     );
@@ -39,20 +48,17 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ events, loading = 
 
   if (!events || events.length === 0) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-[#E4E4E7] bg-white p-6 text-center shadow-xs">
-        <Activity className="h-8 w-8 text-[#A1A1AA] mb-2" />
-        <p className="text-sm font-medium text-[#18181B]">No Security Events Recorded</p>
-        <p className="text-xs text-[#71717A] mt-1 max-w-sm">
-          No security events have been ingested into the SIEM yet. Ingest events via the API to populate telemetry.
+      <div className="flex h-60 flex-col items-center justify-center rounded-[6px] border border-dashed border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] p-6 text-center">
+        <Activity className="mb-2 h-6 w-6 text-[var(--edusec-text-secondary)]" />
+        <p className="text-[15px] font-medium text-[var(--edusec-text-primary)]">No Security Events Recorded</p>
+        <p className="mt-1 max-w-sm text-[14px] text-[var(--edusec-text-secondary)]">
+          No security events have been ingested yet. Ingest events via the collector to populate activity telemetry.
         </p>
       </div>
     );
   }
 
-  // Aggregate events into chronological buckets
   const bucketMap = new Map<string, ChartDataPoint>();
-
-  // Sort events chronologically (oldest to newest for timeline chart)
   const sortedEvents = [...events].sort((a, b) => {
     const tA = parseDate(a.timestamp || a.created_at)?.getTime() || 0;
     const tB = parseDate(b.timestamp || b.created_at)?.getTime() || 0;
@@ -85,60 +91,46 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ events, loading = 
   const chartData = Array.from(bucketMap.values());
 
   return (
-    <div className="flex flex-col rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xs">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-col">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-[#A16207]" />
-            <h2 className="text-sm font-semibold tracking-wide text-[#18181B]">
-              Event Activity Timeline
-            </h2>
-          </div>
-          <p className="text-xs text-[#71717A] mt-0.5">
-            Derived from actual event timestamps ({events.length} sample records, IST)
+          <h2 className="text-[18px] font-medium text-[var(--edusec-text-primary)] leading-[1.35]">
+            Event Activity
+          </h2>
+          <p className="text-[14px] text-[var(--edusec-text-secondary)]">
+            Chronological buckets from {events.length} sample events (IST)
           </p>
         </div>
 
-        {/* Legend */}
-        <div className="flex items-center gap-4 text-xs">
-          <div className="flex items-center gap-1.5 text-[#71717A]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#FACC15]" />
-            <span className="font-medium text-[#18181B]">Total Events</span>
+        <div className="flex items-center gap-4 text-[13px]">
+          <div className="flex items-center gap-1.5 text-[var(--edusec-text-secondary)]">
+            <span className="h-2 w-2 rounded-full bg-[var(--edusec-text-primary)]" />
+            <span>Total</span>
           </div>
-          <div className="flex items-center gap-1.5 text-[#71717A]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#DC2626]" />
-            <span className="font-medium text-[#18181B]">Failures</span>
+          <div className="flex items-center gap-1.5 text-[var(--edusec-text-secondary)]">
+            <span className="h-2 w-2 rounded-full bg-[#DC2626]" />
+            <span>Failures</span>
           </div>
-          <div className="flex items-center gap-1.5 text-[#71717A]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#15803D]" />
-            <span className="font-medium text-[#18181B]">Successes</span>
+          <div className="flex items-center gap-1.5 text-[var(--edusec-text-secondary)]">
+            <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
+            <span>Successes</span>
           </div>
         </div>
       </div>
 
-      <div className="h-56 w-full">
+      <div className="h-52 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-            <defs>
-              <linearGradient id="yellowGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#FACC15" stopOpacity={0.45} />
-                <stop offset="95%" stopColor="#FEF3C7" stopOpacity={0.05} />
-              </linearGradient>
-              <linearGradient id="redGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#DC2626" stopOpacity={0.35} />
-                <stop offset="95%" stopColor="#FEE2E2" stopOpacity={0.0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#F4F4F5" vertical={false} />
+          <LineChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="2 2" stroke={gridStroke} vertical={false} />
             <XAxis
               dataKey="timeLabel"
-              stroke="#D4D4D8"
-              tick={{ fill: '#71717A', fontSize: 10 }}
+              stroke={axisStroke}
+              tick={{ fill: tickColor, fontSize: 12 }}
               tickLine={false}
             />
             <YAxis
-              stroke="#D4D4D8"
-              tick={{ fill: '#71717A', fontSize: 10 }}
+              stroke={axisStroke}
+              tick={{ fill: tickColor, fontSize: 12 }}
               tickLine={false}
               allowDecimals={false}
             />
@@ -146,34 +138,22 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ events, loading = 
               content={({ active, payload, label }) => {
                 if (active && payload && payload.length) {
                   return (
-                    <div className="rounded-lg border border-[#E4E4E7] bg-white p-3 shadow-lg">
-                      <p className="text-[11px] font-mono text-[#71717A] font-medium mb-1.5">
+                    <div className="rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3 py-2 text-[13px]">
+                      <p className="mb-1.5 font-mono text-[13px] font-medium text-[var(--edusec-text-secondary)]">
                         IST: {label}
                       </p>
-                      <div className="space-y-1 text-xs">
-                        <div className="flex items-center justify-between gap-4 text-[#18181B]">
-                          <span className="flex items-center gap-1 font-medium">
-                            <Activity className="h-3 w-3 text-[#A16207]" /> Total:
-                          </span>
-                          <span className="font-mono font-bold text-[#18181B]">
-                            {payload[0]?.value}
-                          </span>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-4 text-[var(--edusec-text-primary)]">
+                          <span>Total</span>
+                          <span className="font-medium tabular-nums">{payload[0]?.value}</span>
                         </div>
-                        <div className="flex items-center justify-between gap-4 text-[#18181B]">
-                          <span className="flex items-center gap-1 font-medium">
-                            <ShieldAlert className="h-3 w-3 text-[#DC2626]" /> Failures:
-                          </span>
-                          <span className="font-mono font-bold text-[#DC2626]">
-                            {payload[1]?.value || 0}
-                          </span>
+                        <div className="flex items-center justify-between gap-4 text-[#DC2626]">
+                          <span>Failures</span>
+                          <span className="font-medium tabular-nums">{payload[1]?.value || 0}</span>
                         </div>
-                        <div className="flex items-center justify-between gap-4 text-[#18181B]">
-                          <span className="flex items-center gap-1 font-medium">
-                            <ShieldCheck className="h-3 w-3 text-[#15803D]" /> Successes:
-                          </span>
-                          <span className="font-mono font-bold text-[#15803D]">
-                            {payload[2]?.value || 0}
-                          </span>
+                        <div className="flex items-center justify-between gap-4 text-[#16A34A]">
+                          <span>Successes</span>
+                          <span className="font-medium tabular-nums">{payload[2]?.value || 0}</span>
                         </div>
                       </div>
                     </div>
@@ -182,30 +162,31 @@ export const ActivityChart: React.FC<ActivityChartProps> = ({ events, loading = 
                 return null;
               }}
             />
-            <Area
+            <Line
               type="monotone"
               dataKey="total"
-              stroke="#EAB308"
-              strokeWidth={2}
-              fillOpacity={1}
-              fill="url(#yellowGradient)"
+              stroke={totalStroke}
+              strokeWidth={1.75}
+              dot={false}
+              activeDot={{ r: 3 }}
             />
-            <Area
+            <Line
               type="monotone"
               dataKey="failures"
               stroke="#DC2626"
               strokeWidth={1.5}
-              fillOpacity={1}
-              fill="url(#redGradient)"
+              dot={false}
+              activeDot={{ r: 3 }}
             />
-            <Area
+            <Line
               type="monotone"
               dataKey="successes"
-              stroke="#15803D"
+              stroke="#16A34A"
               strokeWidth={1.5}
-              fillOpacity={0}
+              dot={false}
+              activeDot={{ r: 3 }}
             />
-          </AreaChart>
+          </LineChart>
         </ResponsiveContainer>
       </div>
     </div>

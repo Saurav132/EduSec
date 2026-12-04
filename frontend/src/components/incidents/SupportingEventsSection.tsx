@@ -27,22 +27,22 @@ export const SupportingEventsSection: React.FC<SupportingEventsSectionProps> = (
   if (loading) {
     return (
       <div className="space-y-2.5 py-2">
-        <div className="h-12 animate-pulse rounded-lg border border-[#E4E4E7] bg-zinc-50" />
-        <div className="h-12 animate-pulse rounded-lg border border-[#E4E4E7] bg-zinc-50" />
+        <div className="h-12 animate-pulse rounded-[6px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)]" />
+        <div className="h-12 animate-pulse rounded-[6px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)]" />
       </div>
     );
   }
 
   if (events.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-[#E4E4E7] bg-zinc-50/50 p-6 text-center">
-        <Terminal className="mx-auto h-7 w-7 text-[#71717A]" />
-        <p className="mt-2 text-xs font-medium text-[#18181B]">
+      <div className="rounded-[6px] border border-dashed border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] p-6 text-center">
+        <Terminal className="mx-auto h-7 w-7 text-[var(--edusec-text-secondary)]" />
+        <p className="mt-2 text-[14px] font-medium text-[var(--edusec-text-primary)]">
           {totalCorrelatedEventIdsCount > 0
             ? 'Supporting event records could not be retrieved'
             : 'No supporting events linked'}
         </p>
-        <p className="mt-0.5 text-[11px] text-[#71717A]">
+        <p className="mt-0.5 text-[13px] text-[var(--edusec-text-secondary)]">
           {totalCorrelatedEventIdsCount > 0
             ? `${totalCorrelatedEventIdsCount} event ID(s) are referenced by linked alerts, but detailed records were not returned by the backend.`
             : 'Events will appear here when linked alerts reference underlying security telemetry.'}
@@ -58,14 +58,14 @@ export const SupportingEventsSection: React.FC<SupportingEventsSectionProps> = (
   return (
     <div className="space-y-3">
       {totalCorrelatedEventIdsCount > events.length && (
-        <div className="rounded-md border border-[#E4E4E7] bg-zinc-50 px-3 py-1.5 text-[11px] text-[#71717A]">
+        <div className="rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] px-3 py-2 text-[13px] text-[var(--edusec-text-secondary)]">
           Showing {events.length} of {totalCorrelatedEventIdsCount} referenced event ID(s).
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-[#E4E4E7]">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-[#E4E4E7] bg-zinc-50 text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+      <div className="overflow-x-auto rounded-[6px] border border-[var(--edusec-border)]">
+        <table className="w-full text-left text-[14px] text-[var(--edusec-text-primary)]">
+          <thead className="border-b border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] text-[13px] font-medium text-[var(--edusec-text-secondary)]">
             <tr>
               <th scope="col" className="px-3 py-2.5">
                 Event Time (IST)
@@ -93,37 +93,40 @@ export const SupportingEventsSection: React.FC<SupportingEventsSectionProps> = (
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E4E4E7] bg-white">
+          <tbody className="divide-y divide-[var(--edusec-border)] bg-[var(--edusec-bg-main)]">
             {events.map((ev) => {
               const utcStr = parseDate(ev.timestamp)?.toUTCString().replace('GMT', 'UTC') || '';
               return (
-                <tr key={ev.id} className="hover:bg-zinc-50/70">
-                  <td className="px-3 py-2.5 whitespace-nowrap" title={utcStr ? `UTC: ${utcStr}` : undefined}>
-                    <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#18181B]">
-                      <Clock className="h-3 w-3 shrink-0 text-[#71717A]" />
+                <tr key={ev.id} className="hover:bg-[var(--edusec-bg-secondary)] transition-colors">
+                  <td
+                    className="px-3 py-2.5 whitespace-nowrap"
+                    title={utcStr ? `UTC: ${utcStr}` : undefined}
+                  >
+                    <div className="flex items-center gap-1.5 font-mono text-[13px] text-[var(--edusec-text-primary)]">
+                      <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--edusec-text-secondary)]" />
                       <span>{formatIstDateTime(ev.timestamp)}</span>
                     </div>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-[11px] font-semibold text-[#18181B]">
+                      <span className="font-mono text-[13px] font-medium text-[var(--edusec-text-primary)]">
                         {ev.event_type}
                       </span>
                       <OutcomeBadge outcome={ev.outcome} />
                     </div>
                   </td>
                   {hasAnyIp && (
-                    <td className="px-3 py-2.5 font-mono text-[11px] text-[#18181B] whitespace-nowrap">
+                    <td className="px-3 py-2.5 font-mono text-[13px] text-[var(--edusec-text-primary)] whitespace-nowrap">
                       {ev.source_ip || '—'}
                     </td>
                   )}
                   {hasAnyUser && (
-                    <td className="px-3 py-2.5 font-mono text-[11px] text-[#18181B] whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-[14px] text-[var(--edusec-text-primary)] whitespace-nowrap">
                       {ev.username || '—'}
                     </td>
                   )}
                   {hasAnyAsset && (
-                    <td className="px-3 py-2.5 font-mono text-[11px] text-[#18181B] whitespace-nowrap">
+                    <td className="px-3 py-2.5 text-[14px] text-[var(--edusec-text-primary)] whitespace-nowrap">
                       {ev.asset_id || '—'}
                     </td>
                   )}
@@ -131,14 +134,14 @@ export const SupportingEventsSection: React.FC<SupportingEventsSectionProps> = (
                     <button
                       type="button"
                       onClick={() => handleCopy(ev.id)}
-                      className="inline-flex items-center gap-1 rounded border border-[#E4E4E7] bg-zinc-50 px-2 py-0.5 font-mono text-[10px] text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]"
+                      className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] px-2 py-0.5 font-mono text-[13px] text-[var(--edusec-text-secondary)] hover:text-[var(--edusec-text-primary)] cursor-pointer"
                       title={`Copy event ID: ${ev.id}`}
                     >
                       <span>{ev.id.slice(0, 8)}...</span>
                       {copiedId === ev.id ? (
-                        <Check className="h-3 w-3 text-emerald-600" />
+                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                       ) : (
-                        <Copy className="h-3 w-3" />
+                        <Copy className="h-3.5 w-3.5" />
                       )}
                     </button>
                   </td>

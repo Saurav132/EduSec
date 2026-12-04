@@ -163,21 +163,16 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         </div>
       )}
 
-      {/* Top Header Card */}
-      <div className="rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xs">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#FDE68A] bg-[#FEF3C7] text-[#A16207]">
-              <FolderKanban className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-[#18181B]">
-                Incident Response & Case Management
-              </h2>
-              <p className="text-xs text-[#71717A]">
-                Correlate alerts, coordinate containment, and track forensic investigations
-              </p>
-            </div>
+      {/* Top Header & Metrics Strip */}
+      <div className="space-y-4 border-b border-[var(--edusec-border)] pb-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-[26px] font-medium tracking-tight text-[var(--edusec-text-primary)] leading-tight">
+              Incidents
+            </h1>
+            <p className="mt-1 text-[14px] text-[var(--edusec-text-secondary)]">
+              Correlate alerts, coordinate containment, and track investigations
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -185,18 +180,17 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
               type="button"
               onClick={onRefresh}
               disabled={loading}
-              className="flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#71717A] hover:bg-zinc-50 hover:text-[#18181B] transition disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3 text-[14px] font-medium text-[var(--edusec-text-primary)] hover:bg-[var(--edusec-bg-secondary)] transition-colors disabled:opacity-50 cursor-pointer"
               title="Refresh incident list"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-[#A16207]' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
+              <RefreshCw className={`h-4 w-4 text-[var(--edusec-text-secondary)] ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
             </button>
 
-            {/* Primary Yellow Action: Create Incident */}
             <button
               type="button"
               onClick={() => onCreateModalOpenChange(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-[#EAB308] bg-[#FACC15] hover:bg-[#EAB308] px-3.5 py-1.5 text-xs font-semibold text-[#18181B] shadow-xs transition active:scale-95"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[4px] bg-[var(--edusec-accent)] px-3.5 text-[14px] font-medium text-[var(--edusec-accent-text)] hover:bg-[var(--edusec-accent-hover)] transition-colors cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Create Incident</span>
@@ -204,48 +198,47 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           </div>
         </div>
 
-        {/* Quick Lifecycle Metric Badges */}
-        <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[#E4E4E7] pt-4 sm:grid-cols-4">
-          <div className="rounded-lg border border-[#E4E4E7] bg-zinc-50/50 p-3">
-            <span className="text-[10px] font-semibold uppercase text-[#71717A]">Open Cases</span>
-            <p className="mt-1 text-lg font-bold text-[#A16207]">{openCount}</p>
+        {/* Flat Lifecycle Metric Strip */}
+        <div className="grid grid-cols-2 rounded-[6px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--edusec-border)]">
+          <div className="px-4 py-3">
+            <span className="text-[13px] font-medium text-[var(--edusec-text-secondary)]">Open Cases</span>
+            <p className="mt-1 tabular-nums text-[22px] font-medium text-amber-700 dark:text-amber-400">{openCount}</p>
           </div>
-          <div className="rounded-lg border border-[#E4E4E7] bg-zinc-50/50 p-3">
-            <span className="text-[10px] font-semibold uppercase text-[#71717A]">Investigating</span>
-            <p className="mt-1 text-lg font-bold text-blue-700">{investigatingCount}</p>
+          <div className="px-4 py-3">
+            <span className="text-[13px] font-medium text-[var(--edusec-text-secondary)]">Investigating</span>
+            <p className="mt-1 tabular-nums text-[22px] font-medium text-blue-700 dark:text-blue-400">{investigatingCount}</p>
           </div>
-          <div className="rounded-lg border border-[#E4E4E7] bg-zinc-50/50 p-3">
-            <span className="text-[10px] font-semibold uppercase text-[#71717A]">Contained</span>
-            <p className="mt-1 text-lg font-bold text-indigo-700">{containedCount}</p>
+          <div className="px-4 py-3">
+            <span className="text-[13px] font-medium text-[var(--edusec-text-secondary)]">Contained</span>
+            <p className="mt-1 tabular-nums text-[22px] font-medium text-indigo-700 dark:text-indigo-400">{containedCount}</p>
           </div>
-          <div className="rounded-lg border border-[#E4E4E7] bg-zinc-50/50 p-3">
-            <span className="text-[10px] font-semibold uppercase text-[#71717A]">Resolved / Closed</span>
-            <p className="mt-1 text-lg font-bold text-[#15803D]">{resolvedCount}</p>
+          <div className="px-4 py-3">
+            <span className="text-[13px] font-medium text-[var(--edusec-text-secondary)]">Resolved / Closed</span>
+            <p className="mt-1 tabular-nums text-[22px] font-medium text-emerald-700 dark:text-emerald-400">{resolvedCount}</p>
           </div>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#71717A]" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--edusec-text-secondary)]" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by Incident ID, title, description, or assignee..."
-            className="w-full rounded-lg border border-[#E4E4E7] bg-white pl-9 pr-4 py-2 text-xs text-[#18181B] placeholder:text-[#71717A] focus:border-[#FACC15] focus:outline-hidden"
+            className="h-9 w-full rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] pl-9 pr-4 text-[14px] text-[var(--edusec-text-primary)] placeholder:text-[var(--edusec-text-secondary)] focus:border-[var(--edusec-text-primary)] focus:outline-hidden"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Status Filter */}
           <div className="flex items-center gap-1.5">
-            <Filter className="h-3.5 w-3.5 text-[#71717A]" />
+            <Filter className="h-4 w-4 text-[var(--edusec-text-secondary)]" />
             <select
               value={statusFilter}
               onChange={(e) => onStatusFilterChange(e.target.value)}
-              className="rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-xs text-[#18181B] focus:border-[#FACC15] focus:outline-hidden"
+              className="h-9 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3 text-[14px] text-[var(--edusec-text-primary)] focus:border-[var(--edusec-text-primary)] focus:outline-hidden"
             >
               <option value="all">All Statuses</option>
               <option value="open">Open</option>
@@ -256,11 +249,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
             </select>
           </div>
 
-          {/* Severity Filter */}
           <select
             value={severityFilter}
             onChange={(e) => onSeverityFilterChange(e.target.value)}
-            className="rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-xs text-[#18181B] focus:border-[#FACC15] focus:outline-hidden"
+            className="h-9 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3 text-[14px] text-[var(--edusec-text-primary)] focus:border-[var(--edusec-text-primary)] focus:outline-hidden"
           >
             <option value="all">All Severities</option>
             <option value="critical">Critical</option>
@@ -277,7 +269,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                 onStatusFilterChange('all');
                 onSeverityFilterChange('all');
               }}
-              className="rounded-lg border border-[#E4E4E7] px-2.5 py-1.5 text-xs text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B] transition"
+              className="h-9 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3 text-[14px] font-medium text-[var(--edusec-text-secondary)] hover:bg-[var(--edusec-bg-secondary)] hover:text-[var(--edusec-text-primary)] transition-colors cursor-pointer"
             >
               Reset Filters
             </button>
@@ -287,15 +279,15 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
 
       {/* Backend / Network Error State */}
       {error && (
-        <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 shadow-xs">
+        <div className="flex items-center justify-between rounded-[6px] border border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30 p-4 text-[14px] text-red-900 dark:text-red-200">
           <div className="flex items-center gap-2.5">
-            <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
+            <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
             <span>{error}</span>
           </div>
           <button
             type="button"
             onClick={onRefresh}
-            className="rounded-md border border-red-300 bg-white px-2.5 py-1 font-semibold text-red-800 hover:bg-red-50"
+            className="h-8 rounded-[4px] border border-red-300 dark:border-red-800 bg-[var(--edusec-bg-main)] px-3 text-[14px] font-medium text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-950/50 cursor-pointer"
           >
             Retry
           </button>
@@ -303,78 +295,78 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       )}
 
       {/* Main Table Card */}
-      <div className="overflow-hidden rounded-xl border border-[#E4E4E7] bg-white shadow-xs">
+      <div className="overflow-hidden rounded-[6px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)]">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-[#18181B]">
-            <thead className="border-b border-[#E4E4E7] bg-zinc-50/70 text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
+          <table className="w-full text-left text-[14px] text-[var(--edusec-text-primary)]">
+            <thead className="border-b border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] text-[13px] font-medium text-[var(--edusec-text-secondary)]">
               <tr>
-                <th scope="col" className="px-5 py-3.5">
+                <th scope="col" className="px-5 py-3">
                   Incident ID
                 </th>
-                <th scope="col" className="px-4 py-3.5">
-                  Title & Triage Scope
+                <th scope="col" className="px-4 py-3">
+                  Title &amp; Triage Scope
                 </th>
-                <th scope="col" className="px-4 py-3.5">
+                <th scope="col" className="px-4 py-3">
                   Severity
                 </th>
-                <th scope="col" className="px-4 py-3.5">
+                <th scope="col" className="px-4 py-3">
                   Status
                 </th>
-                <th scope="col" className="px-4 py-3.5">
+                <th scope="col" className="px-4 py-3">
                   Linked Alerts
                 </th>
-                <th scope="col" className="px-4 py-3.5">
+                <th scope="col" className="px-4 py-3">
                   Assignee
                 </th>
-                <th scope="col" className="px-4 py-3.5">
+                <th scope="col" className="px-4 py-3">
                   Last Updated (IST)
                 </th>
 
-                <th scope="col" className="px-5 py-3.5 text-right">
+                <th scope="col" className="px-5 py-3 text-right">
                   Actions
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E4E4E7]">
+            <tbody className="divide-y divide-[var(--edusec-border)]">
               {loading && incidents.length === 0 ? (
                 // Loading Skeleton Rows
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
                     <td className="px-5 py-4">
-                      <div className="h-4 w-20 rounded bg-zinc-200" />
+                      <div className="h-4 w-20 rounded bg-[var(--edusec-bg-secondary)]" />
                     </td>
                     <td className="px-4 py-4">
-                      <div className="h-4 w-64 rounded bg-zinc-200" />
+                      <div className="h-4 w-64 rounded bg-[var(--edusec-bg-secondary)]" />
                     </td>
                     <td className="px-4 py-4">
-                      <div className="h-5 w-16 rounded bg-zinc-200" />
+                      <div className="h-5 w-16 rounded bg-[var(--edusec-bg-secondary)]" />
                     </td>
                     <td className="px-4 py-4">
-                      <div className="h-5 w-20 rounded bg-zinc-200" />
+                      <div className="h-5 w-20 rounded bg-[var(--edusec-bg-secondary)]" />
                     </td>
                     <td className="px-4 py-4">
-                      <div className="h-4 w-12 rounded bg-zinc-200" />
+                      <div className="h-4 w-12 rounded bg-[var(--edusec-bg-secondary)]" />
                     </td>
                     <td className="px-4 py-4">
-                      <div className="h-4 w-24 rounded bg-zinc-200" />
+                      <div className="h-4 w-24 rounded bg-[var(--edusec-bg-secondary)]" />
                     </td>
                     <td className="px-4 py-4">
-                      <div className="h-4 w-24 rounded bg-zinc-200" />
+                      <div className="h-4 w-24 rounded bg-[var(--edusec-bg-secondary)]" />
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <div className="ml-auto h-6 w-16 rounded bg-zinc-200" />
+                      <div className="ml-auto h-6 w-16 rounded bg-[var(--edusec-bg-secondary)]" />
                     </td>
                   </tr>
                 ))
               ) : displayedIncidents.length === 0 ? (
                 // Empty State
                 <tr>
-                  <td colSpan={8} className="px-6 py-12 text-center">
-                    <FolderKanban className="mx-auto h-10 w-10 text-zinc-300" />
-                    <h4 className="mt-3 text-sm font-semibold text-[#18181B]">
+                  <td colSpan={8} className="px-6 py-12 text-center bg-[var(--edusec-bg-secondary)]">
+                    <FolderKanban className="mx-auto h-10 w-10 text-[var(--edusec-text-secondary)]" />
+                    <h4 className="mt-3 text-[18px] font-medium text-[var(--edusec-text-primary)]">
                       No incidents match current filter criteria
                     </h4>
-                    <p className="mt-1 text-xs text-[#71717A]">
+                    <p className="mt-1 text-[14px] text-[var(--edusec-text-secondary)]">
                       Try clearing filters, searching different keywords, or escalate new security alerts.
                     </p>
                     <div className="mt-4 flex justify-center gap-2">
@@ -386,7 +378,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                             onStatusFilterChange('all');
                             onSeverityFilterChange('all');
                           }}
-                          className="rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-semibold text-[#71717A] hover:bg-zinc-50"
+                          className="h-9 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3.5 text-[14px] font-medium text-[var(--edusec-text-primary)] hover:bg-[var(--edusec-bg-secondary)] cursor-pointer"
                         >
                           Clear Filters
                         </button>
@@ -394,7 +386,7 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onCreateModalOpenChange(true)}
-                        className="rounded-lg border border-[#EAB308] bg-[#FACC15] hover:bg-[#EAB308] px-3.5 py-1.5 text-xs font-semibold text-[#18181B]"
+                        className="h-9 rounded-[4px] bg-[var(--edusec-accent)] px-3.5 text-[14px] font-medium text-[var(--edusec-accent-text)] hover:bg-[var(--edusec-accent-hover)] transition-colors cursor-pointer"
                       >
                         Create New Incident
                       </button>
@@ -406,14 +398,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                   <tr
                     key={inc.id}
                     onClick={() => onSelectIncidentId(inc.id)}
-                    className="cursor-pointer transition-colors hover:bg-zinc-50/80"
+                    className="cursor-pointer transition-colors hover:bg-[var(--edusec-bg-secondary)]"
                   >
-                    <td className="px-5 py-3.5 font-mono text-xs font-bold text-[#18181B] whitespace-nowrap">
+                    <td className="px-5 py-3.5 font-mono text-[13px] font-medium text-[var(--edusec-text-primary)] whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <span>{inc.id}</span>
                         {inc.is_fixture && (
                           <span
-                            className="rounded-xs border border-amber-300 bg-amber-50 px-1 py-0.2 text-[9px] font-semibold text-[#A16207]"
+                            className="rounded-[4px] border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 text-[13px] font-medium text-amber-800 dark:text-amber-300"
                             title="Development Fixture"
                           >
                             DEV
@@ -422,8 +414,8 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                       </div>
                     </td>
                     <td className="px-4 py-3.5 max-w-sm">
-                      <div className="font-semibold text-[#18181B] truncate">{inc.title}</div>
-                      <p className="text-[11px] text-[#71717A] truncate mt-0.5">
+                      <div className="text-[14px] font-medium text-[var(--edusec-text-primary)] truncate">{inc.title}</div>
+                      <p className="text-[14px] text-[var(--edusec-text-secondary)] truncate mt-0.5">
                         {inc.description}
                       </p>
                     </td>
@@ -434,19 +426,19 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                       <IncidentStatusBadge status={inc.status} size="sm" />
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-medium text-[#18181B]">
-                        <Layers className="h-3 w-3 text-[#A16207]" />
+                      <div className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] px-2.5 py-0.5 text-[13px] font-medium text-[var(--edusec-text-primary)] tabular-nums">
+                        <Layers className="h-3.5 w-3.5 text-[var(--edusec-text-secondary)]" />
                         <span>{inc.alert_ids.length} alerts</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-[#71717A] whitespace-nowrap">
+                    <td className="px-4 py-3.5 text-[14px] text-[var(--edusec-text-secondary)] whitespace-nowrap">
                       {inc.assignee || 'Unassigned'}
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <div className="font-mono text-[11px] font-medium text-[#18181B]">
+                      <div className="font-mono text-[13px] font-medium text-[var(--edusec-text-primary)]">
                         {formatIstDateTime(inc.updated_at)}
                       </div>
-                      <div className="font-mono text-[10px] text-[#71717A]">
+                      <div className="font-mono text-[13px] text-[var(--edusec-text-secondary)]">
                         Created: {formatIstDate(inc.created_at)}
                       </div>
                     </td>
@@ -458,9 +450,9 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
                           e.stopPropagation();
                           onSelectIncidentId(inc.id);
                         }}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1 text-xs font-medium text-[#18181B] hover:bg-zinc-50 hover:border-[#FACC15] transition"
+                        className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3 py-1.5 text-[14px] font-medium text-[var(--edusec-text-primary)] hover:bg-[var(--edusec-bg-secondary)] transition-colors cursor-pointer"
                       >
-                        <Eye className="h-3 w-3 text-[#A16207]" />
+                        <Eye className="h-3.5 w-3.5 text-[var(--edusec-text-secondary)]" />
                         <span>Investigate</span>
                       </button>
                     </td>
@@ -472,10 +464,10 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
         </div>
 
         {/* Pagination Footer */}
-        <div className="flex items-center justify-between border-t border-[#E4E4E7] bg-zinc-50/50 px-5 py-3 text-xs text-[#71717A]">
+        <div className="flex items-center justify-between border-t border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] px-5 py-3 text-[14px] text-[var(--edusec-text-secondary)]">
           <div>
-            Showing <span className="font-semibold text-[#18181B]">{displayedIncidents.length}</span> of{' '}
-            <span className="font-semibold text-[#18181B]">{totalIncidents}</span> total incidents
+            Showing <span className="font-medium text-[var(--edusec-text-primary)]">{displayedIncidents.length}</span> of{' '}
+            <span className="font-medium text-[var(--edusec-text-primary)]">{totalIncidents}</span> total incidents
           </div>
 
           <div className="flex items-center gap-2">
@@ -483,22 +475,22 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
               type="button"
               disabled={page === 0}
               onClick={() => onPageChange(page - 1)}
-              className="flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1 text-xs font-medium text-[#18181B] hover:bg-zinc-50 disabled:opacity-50"
+              className="flex items-center gap-1 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3 py-1.5 text-[14px] font-medium text-[var(--edusec-text-primary)] hover:bg-[var(--edusec-bg-secondary)] disabled:opacity-40 cursor-pointer"
             >
-              <ChevronLeft className="h-3.5 w-3.5" />
+              <ChevronLeft className="h-4 w-4" />
               <span>Previous</span>
             </button>
-            <span className="font-mono text-xs text-[#18181B]">
+            <span className="tabular-nums text-[14px] text-[var(--edusec-text-primary)]">
               Page {page + 1} of {totalPages}
             </span>
             <button
               type="button"
               disabled={page + 1 >= totalPages}
               onClick={() => onPageChange(page + 1)}
-              className="flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1 text-xs font-medium text-[#18181B] hover:bg-zinc-50 disabled:opacity-50"
+              className="flex items-center gap-1 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] px-3 py-1.5 text-[14px] font-medium text-[var(--edusec-text-primary)] hover:bg-[var(--edusec-bg-secondary)] disabled:opacity-40 cursor-pointer"
             >
               <span>Next</span>
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>

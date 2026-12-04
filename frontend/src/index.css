@@ -1,41 +1,125 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
-    --color-bg-base: #FAFAF8;
-    --color-bg-surface: #FFFFFF;
-    --color-bg-card: #FFFFFF;
-    --color-border: #E4E4E7;
-    --color-text-main: #18181B;
-    --color-text-muted: #71717A;
-    --color-primary-yellow: #FACC15;
-    --color-hover-yellow: #EAB308;
-    --color-soft-yellow: #FEF3C7;
+    --edusec-bg-main: #FFFFFF;
+    --edusec-bg-secondary: #F8F9FA;
+    --edusec-text-primary: #171717;
+    --edusec-text-secondary: #737373;
+    --edusec-border: #E2E4E7;
+    --edusec-accent: #171717;
+    --edusec-accent-text: #FFFFFF;
+    --edusec-accent-hover: #2E2E2E;
+    --edusec-chart-grid: #ECEEF0;
+    --edusec-chart-total: #171717;
+  }
+
+  .dark {
+    --edusec-bg-main: #111214;
+    --edusec-bg-secondary: #18191C;
+    --edusec-text-primary: #ECEDEF;
+    --edusec-text-secondary: #969AA2;
+    --edusec-border: #2C2E33;
+    --edusec-accent: #ECEDEF;
+    --edusec-accent-text: #111214;
+    --edusec-accent-hover: #D4D6DA;
+    --edusec-chart-grid: #23252A;
+    --edusec-chart-total: #ECEDEF;
+  }
+
+  html {
+    font-size: 16px;
   }
 
   body {
     margin: 0;
-    background-color: #FAFAF8;
-    color: #18181B;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+    background-color: var(--edusec-bg-main);
+    color: var(--edusec-text-primary);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     min-height: 100vh;
   }
 
-  /* Clean subtle scrollbar for dense tables and drawers */
+  code, pre, kbd, .font-mono {
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    background: #FAFAF8;
+    background: var(--edusec-bg-main);
   }
   ::-webkit-scrollbar-thumb {
-    background: #E4E4E7;
+    background: var(--edusec-border);
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #D4D4D8;
+    background: var(--edusec-text-secondary);
   }
+}
+
+/* Dark theme coherence for shared child components, tables, inputs, and investigation workspaces */
+.dark .bg-white {
+  background-color: var(--edusec-bg-main) !important;
+}
+.dark .bg-\[\#FAFAF8\],
+.dark .bg-zinc-50,
+.dark .bg-zinc-50\/70,
+.dark .bg-zinc-50\/50,
+.dark .bg-\[\#FEF3C7\]\/35,
+.dark .bg-\[\#FEF3C7\]\/40,
+.dark .bg-amber-50\/80,
+.dark .bg-amber-50\/70,
+.dark .bg-amber-50\/60 {
+  background-color: var(--edusec-bg-secondary) !important;
+}
+.dark .bg-zinc-100,
+.dark .bg-\[\#FEF3C7\] {
+  background-color: #202226 !important;
+}
+.dark .bg-zinc-200 {
+  background-color: #2C2E33 !important;
+}
+.dark .text-\[\#18181B\],
+.dark .text-zinc-900,
+.dark .text-zinc-800 {
+  color: var(--edusec-text-primary) !important;
+}
+.dark .text-\[\#71717A\],
+.dark .text-\[\#52525B\],
+.dark .text-zinc-600,
+.dark .text-zinc-500,
+.dark .text-\[\#A1A1AA\] {
+  color: var(--edusec-text-secondary) !important;
+}
+.dark .border-\[\#E4E4E7\],
+.dark .border-zinc-200,
+.dark .border-zinc-300,
+.dark .border-zinc-100,
+.dark .border-\[\#FDE68A\],
+.dark .divide-\[\#E4E4E7\] > :not(:last-child) {
+  border-color: var(--edusec-border) !important;
+}
+.dark .hover\:bg-zinc-50:hover,
+.dark .hover\:bg-zinc-100:hover,
+.dark .hover\:bg-amber-50\/40:hover {
+  background-color: var(--edusec-bg-secondary) !important;
+}
+.dark select,
+.dark input,
+.dark textarea {
+  color: var(--edusec-text-primary);
+  background-color: var(--edusec-bg-main);
+  border-color: var(--edusec-border);
+}
+.dark select option {
+  background-color: #18191C;
+  color: #ECEDEF;
 }

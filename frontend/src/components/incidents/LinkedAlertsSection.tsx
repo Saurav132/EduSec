@@ -120,18 +120,20 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
   if (effectiveLoading) {
     return (
       <div className="space-y-3 py-4">
-        <div className="h-14 animate-pulse rounded-lg border border-[#E4E4E7] bg-zinc-50" />
-        <div className="h-14 animate-pulse rounded-lg border border-[#E4E4E7] bg-zinc-50" />
+        <div className="h-14 animate-pulse rounded-[6px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)]" />
+        <div className="h-14 animate-pulse rounded-[6px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)]" />
       </div>
     );
   }
 
   if (alertIds.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-[#E4E4E7] bg-zinc-50/50 p-6 text-center">
-        <ShieldAlert className="mx-auto h-8 w-8 text-[#71717A]" />
-        <p className="mt-2 text-xs font-medium text-[#18181B]">No alerts currently linked</p>
-        <p className="text-[11px] text-[#71717A]">
+      <div className="rounded-[6px] border border-dashed border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] p-6 text-center">
+        <ShieldAlert className="mx-auto h-8 w-8 text-[var(--edusec-text-secondary)]" />
+        <p className="mt-2 text-[14px] font-medium text-[var(--edusec-text-primary)]">
+          No alerts currently linked
+        </p>
+        <p className="mt-0.5 text-[13px] text-[var(--edusec-text-secondary)]">
           This incident was created without initial linked alerts or during manual anomaly triage.
         </p>
       </div>
@@ -148,32 +150,34 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
         return (
           <div
             key={alert.id}
-            className="overflow-hidden rounded-lg border border-[#E4E4E7] bg-white transition-all shadow-xs"
+            className="overflow-hidden rounded-[6px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] transition-colors"
           >
             {/* Alert Header Row */}
             <div
               onClick={() => setExpandedAlertId(isExpanded ? null : alert.id)}
-              className="flex cursor-pointer items-start justify-between p-3.5 hover:bg-zinc-50/70"
+              className="flex cursor-pointer items-start justify-between p-3.5 hover:bg-[var(--edusec-bg-secondary)]"
             >
               <div className="flex items-start gap-3">
-                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-red-200 bg-red-50 text-[#DC2626]">
+                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400">
                   <ShieldAlert className="h-4 w-4" />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[11px] font-bold text-[#18181B] bg-zinc-100 px-1.5 py-0.5 rounded border border-zinc-200">
+                    <span className="font-mono text-[13px] font-medium text-[var(--edusec-text-primary)] bg-[var(--edusec-bg-secondary)] px-2 py-0.5 rounded-[4px] border border-[var(--edusec-border)]">
                       {alert.rule_id}
                     </span>
                     {sourceIp && (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#A16207]">
+                      <span className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] px-2 py-0.5 font-mono text-[13px] font-medium text-[var(--edusec-text-primary)]">
                         <span>IP: {sourceIp}</span>
                       </span>
                     )}
                     <SeverityBadge severity={alert.severity} size="sm" />
                     <StatusBadge status={alert.status} />
                   </div>
-                  <h4 className="mt-1 text-xs font-semibold text-[#18181B]">{alert.title}</h4>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] text-[#71717A]">
+                  <h4 className="mt-1 text-[14px] font-medium text-[var(--edusec-text-primary)]">
+                    {alert.title}
+                  </h4>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[13px] text-[var(--edusec-text-secondary)]">
                     <span>ID: {alert.id.slice(0, 13)}...</span>
                     <span>•</span>
                     <span>IST: {formatIstDateTime(alert.created_at)}</span>
@@ -183,7 +187,6 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
                 </div>
               </div>
 
-
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
@@ -191,11 +194,11 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
                     e.stopPropagation();
                     handleCopy(alert.id, `id-${alert.id}`);
                   }}
-                  className="rounded-md border border-[#E4E4E7] p-1 text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]"
+                  className="rounded-[4px] border border-[var(--edusec-border)] p-1.5 text-[var(--edusec-text-secondary)] hover:bg-[var(--edusec-bg-secondary)] hover:text-[var(--edusec-text-primary)] cursor-pointer"
                   title="Copy alert ID"
                 >
                   {copiedKey === `id-${alert.id}` ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" />
                   )}
@@ -207,7 +210,7 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
                       e.stopPropagation();
                       onOpenAlertInTab(alert.id);
                     }}
-                    className="rounded-md border border-[#E4E4E7] p-1 text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]"
+                    className="rounded-[4px] border border-[var(--edusec-border)] p-1.5 text-[var(--edusec-text-secondary)] hover:bg-[var(--edusec-bg-secondary)] hover:text-[var(--edusec-text-primary)] cursor-pointer"
                     title="View in Alerts tab"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
@@ -215,7 +218,7 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
                 )}
                 <button
                   type="button"
-                  className="rounded-md p-1 text-[#71717A] hover:bg-zinc-100 hover:text-[#18181B]"
+                  className="rounded-[4px] p-1 text-[var(--edusec-text-secondary)] hover:bg-[var(--edusec-bg-secondary)] hover:text-[var(--edusec-text-primary)] cursor-pointer"
                 >
                   {isExpanded ? (
                     <ChevronUp className="h-4 w-4" />
@@ -228,19 +231,21 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
 
             {/* Expanded Evidence & Supporting Telemetry */}
             {isExpanded && (
-              <div className="border-t border-[#E4E4E7] bg-zinc-50/50 p-4 space-y-3.5 text-xs">
+              <div className="border-t border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] p-4 space-y-3.5 text-[14px]">
                 <div>
-                  <h5 className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider">
+                  <h5 className="text-[13px] font-medium text-[var(--edusec-text-secondary)] uppercase tracking-wider">
                     Alert Description
                   </h5>
-                  <p className="mt-1 text-xs text-[#18181B]">{alert.description}</p>
+                  <p className="mt-1 text-[14px] text-[var(--edusec-text-primary)]">
+                    {alert.description}
+                  </p>
                 </div>
 
                 {/* Evidence Grid */}
                 {evidenceEntries.length > 0 && (
                   <div>
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#71717A] uppercase tracking-wider">
-                      <Layers className="h-3.5 w-3.5 text-[#A16207]" />
+                    <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--edusec-text-secondary)] uppercase tracking-wider">
+                      <Layers className="h-3.5 w-3.5 text-[var(--edusec-text-secondary)]" />
                       <span>Forensic Evidence</span>
                     </div>
                     <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -250,12 +255,12 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
                         return (
                           <div
                             key={k}
-                            className="rounded-md border border-[#E4E4E7] bg-white p-2.5"
+                            className="rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] p-2.5"
                           >
-                            <span className="font-mono text-[10px] font-medium text-[#71717A] uppercase">
+                            <span className="font-mono text-[13px] font-medium text-[var(--edusec-text-secondary)] uppercase">
                               {k.replace(/_/g, ' ')}
                             </span>
-                            <p className="mt-0.5 font-mono text-[11px] font-semibold text-[#18181B] break-all">
+                            <p className="mt-0.5 font-mono text-[13px] font-medium text-[var(--edusec-text-primary)] break-all">
                               {valString}
                             </p>
                           </div>
@@ -268,41 +273,41 @@ export const LinkedAlertsSection: React.FC<LinkedAlertsSectionProps> = ({
                 {/* Fingerprint & Related Event IDs */}
                 <div className="space-y-2 pt-1">
                   {alert.fingerprint && (
-                    <div className="flex items-center justify-between rounded-md border border-[#E4E4E7] bg-white p-2 text-[11px]">
+                    <div className="flex items-center justify-between rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] p-2.5 text-[13px]">
                       <div className="flex items-center gap-2 overflow-hidden">
-                        <Fingerprint className="h-3.5 w-3.5 text-[#71717A] shrink-0" />
-                        <span className="text-[#71717A]">Fingerprint:</span>
-                        <span className="font-mono text-[10px] text-[#18181B] truncate">
+                        <Fingerprint className="h-3.5 w-3.5 text-[var(--edusec-text-secondary)] shrink-0" />
+                        <span className="text-[var(--edusec-text-secondary)]">Fingerprint:</span>
+                        <span className="font-mono text-[13px] text-[var(--edusec-text-primary)] truncate">
                           {alert.fingerprint}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleCopy(alert.fingerprint || '', `fp-${alert.id}`)}
-                        className="ml-2 text-[#71717A] hover:text-[#18181B]"
+                        className="ml-2 text-[var(--edusec-text-secondary)] hover:text-[var(--edusec-text-primary)] cursor-pointer"
                         title="Copy fingerprint"
                       >
                         {copiedKey === `fp-${alert.id}` ? (
-                          <Check className="h-3 w-3 text-emerald-600" />
+                          <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                         ) : (
-                          <Copy className="h-3 w-3" />
+                          <Copy className="h-3.5 w-3.5" />
                         )}
                       </button>
                     </div>
                   )}
 
                   {alert.related_event_ids && alert.related_event_ids.length > 0 && (
-                    <div className="rounded-md border border-[#E4E4E7] bg-white p-2.5">
+                    <div className="rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-main)] p-2.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-semibold text-[#71717A] uppercase">
+                        <span className="text-[13px] font-medium text-[var(--edusec-text-secondary)] uppercase">
                           Supporting Event IDs ({alert.related_event_ids.length})
                         </span>
                       </div>
-                      <div className="mt-1 flex flex-wrap gap-1">
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {alert.related_event_ids.map((eventId) => (
                           <span
                             key={eventId}
-                            className="inline-block rounded-xs border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] text-[#18181B]"
+                            className="inline-block rounded-[4px] border border-[var(--edusec-border)] bg-[var(--edusec-bg-secondary)] px-2 py-0.5 font-mono text-[13px] text-[var(--edusec-text-primary)]"
                             title={eventId}
                           >
                             {eventId.slice(0, 8)}...
