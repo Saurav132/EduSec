@@ -2,9 +2,7 @@ package com.edusec.backend.controller;
 
 import com.edusec.backend.auth.AuthProperties;
 import com.edusec.backend.auth.AuthService;
-import com.edusec.backend.auth.ProxyProperties;
 import com.edusec.backend.auth.RateLimiter;
-import com.edusec.backend.auth.SecurityAuthInterceptor;
 import com.edusec.backend.dto.AuthSessionResponse;
 import com.edusec.backend.dto.ErrorResponse;
 import com.edusec.backend.dto.LoginRequest;
@@ -44,7 +42,6 @@ class AuthControllerTest {
     private static final String TEST_HASH = new BCryptPasswordEncoder(4).encode(TEST_PASSWORD);
 
     private AuthProperties properties;
-    private ProxyProperties proxyProperties;
     private AdminSessionRepository sessionRepository;
     private AuthService authService;
     private RateLimiter rateLimiter;
@@ -54,15 +51,10 @@ class AuthControllerTest {
     void setUp() {
         properties = new AuthProperties();
         properties.setEnabled(true);
-        properties.getAdmin().setUsername("soc_admin");
         properties.getAdmin().setPasswordHash(TEST_HASH);
         properties.setIngestKey("ingest-secret-test");
         properties.setTrustedOrigins("http://localhost:5173,https://edusec.sauravdhapola17.workers.dev");
-
-        proxyProperties = new ProxyProperties();
-        proxyProperties.setRequireSecret(false);
-        proxyProperties.setSecret("worker-proxy-secret");
-        proxyProperties.setTrustedProxies("10.0.0.1,10.0.0.2");
+        properties.setTrustedProxies("10.0.0.1,10.0.0.2");
 
         sessionRepository = mock(AdminSessionRepository.class);
         when(sessionRepository.createSession(any(), any(), any(), any(), any()))
@@ -78,7 +70,7 @@ class AuthControllerTest {
             ));
 
         Clock fixedClock = Clock.fixed(Instant.parse("2026-12-02T12:00:00Z"), ZoneOffset.UTC);
-        authService = new AuthService(properties, proxyProperties, sessionRepository, fixedClock);
+        authService = new AuthService(properties, sessionRepository, fixedClock);
         rateLimiter = new RateLimiter();
         controller = new AuthController(authService, rateLimiter);
     }
@@ -88,7 +80,7 @@ class AuthControllerTest {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setRemoteAddr("198.51.100.10");
 
-        LoginRequest badReq = new LoginRequest("soc_admin", "wrong-password");
+        LoginRequest badReq = new LoginRequest("admin", "wrong-password");
 
         for (int i = 1; i <= 5; i++) {
             ResponseEntity<?> res = controller.login(badReq, req);
@@ -119,7 +111,7 @@ class AuthControllerTest {
                     startLatch.await();
                     MockHttpServletRequest req = new MockHttpServletRequest();
                     req.setRemoteAddr(testIp);
-                    ResponseEntity<?> res = controller.login(new LoginRequest("soc_admin", "wrong-secret"), req);
+                    ResponseEntity<?> res = controller.login(new LoginRequest("admin", "wrong-secret"), req);
                     statusCodes.add(HttpStatus.valueOf(res.getStatusCode().value()));
                 } catch (Exception e) {
                     statusCodes.add(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -141,13 +133,31 @@ class AuthControllerTest {
     }
 
     @Test
-    void untrustedPeerIgnoresSpoofedXForwardedFor() {
+    void untrustedPeerIgnoresSpoofedXForwardedForAndCfConnectingIp() {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setRemoteAddr("198.51.100.50");
         req.addHeader("X-Forwarded-For", "203.0.113.195, 10.0.0.1");
+        req.addHeader("CF-Connecting-IP", "203.0.113.88");
 
         String resolved = authService.resolveClientIp(req);
         assertEquals("198.51.100.50", resolved);
+    }
+
+    @Test
+    void duplicateXForwardedForHeadersBehindTrustedProxyCannotBypassRateLimit() {
+        MockHttpServletRequest req1 = new MockHttpServletRequest();
+        req1.setRemoteAddr("10.0.0.1");
+        req1.addHeader("X-Forwarded-For", "192.0.2.1"); // spoofed first header
+        req1.addHeader("X-Forwarded-For", "198.51.100.88"); // rightmost real client hop
+
+        MockHttpServletRequest req2 = new MockHttpServletRequest();
+        req2.setRemoteAddr("10.0.0.1");
+        req2.addHeader("X-Forwarded-For", "192.0.2.2"); // rotated spoofed header
+        req2.addHeader("X-Forwarded-For", "198.51.100.88"); // same real client hop
+        req2.addHeader("CF-Connecting-IP", "192.0.2.99");
+
+        assertEquals("198.51.100.88", authService.resolveClientIp(req1));
+        assertEquals("198.51.100.88", authService.resolveClientIp(req2));
     }
 
     @Test
@@ -161,21 +171,11 @@ class AuthControllerTest {
     }
 
     @Test
-    void trustedProxySecretHeaderAllowsCfConnectingIpResolution() {
-        MockHttpServletRequest req = new MockHttpServletRequest();
-        req.setRemoteAddr("198.51.100.1");
-        req.addHeader(SecurityAuthInterceptor.HEADER_PROXY_SECRET, "worker-proxy-secret");
-        req.addHeader("CF-Connecting-IP", "203.0.113.88");
-
-        assertEquals("203.0.113.88", authService.resolveClientIp(req));
-    }
-
-    @Test
     void validLoginSetsHttpOnlyCookieAndReturnsCsrfWithoutSessionTokenInJson() {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setRemoteAddr("127.0.0.1");
 
-        ResponseEntity<?> res = controller.login(new LoginRequest("soc_admin", TEST_PASSWORD), req);
+        ResponseEntity<?> res = controller.login(new LoginRequest("admin", TEST_PASSWORD), req);
         assertEquals(HttpStatus.OK, res.getStatusCode());
 
         String setCookie = res.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
@@ -190,7 +190,7 @@ class AuthControllerTest {
         AuthSessionResponse body = (AuthSessionResponse) res.getBody();
         assertNotNull(body);
         assertTrue(body.authenticated());
-        assertEquals("soc_admin", body.username());
+        assertEquals("admin", body.username());
         assertEquals("admin", body.role());
         assertNotNull(body.csrfToken());
         assertNotNull(body.expiresAt());

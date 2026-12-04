@@ -31,7 +31,6 @@ class AuthServiceTest {
     private static final String TEST_BCRYPT_HASH = new BCryptPasswordEncoder(4).encode(TEST_PASSWORD);
 
     private AuthProperties properties;
-    private ProxyProperties proxyProperties;
     private AdminSessionRepository sessionRepository;
     private AuthService authService;
 
@@ -39,19 +38,14 @@ class AuthServiceTest {
     void setUp() {
         properties = new AuthProperties();
         properties.setEnabled(true);
-        properties.getAdmin().setUsername("soc_admin");
         properties.getAdmin().setPasswordHash(TEST_BCRYPT_HASH);
         properties.setIngestKey("ingest-secret-456");
         properties.setTrustedOrigins("https://edusec.sauravdhapola17.workers.dev,http://localhost:5173");
-
-        proxyProperties = new ProxyProperties();
-        proxyProperties.setRequireSecret(true);
-        proxyProperties.setSecret("worker-proxy-secret-xyz");
-        proxyProperties.setTrustedProxies("127.0.0.1,::1,10.0.0.0/8");
+        properties.setTrustedProxies("127.0.0.1,::1,10.0.0.0/8");
 
         sessionRepository = mock(AdminSessionRepository.class);
         Clock fixedClock = Clock.fixed(Instant.parse("2026-12-02T12:00:00Z"), ZoneOffset.UTC);
-        authService = new AuthService(properties, proxyProperties, sessionRepository, fixedClock);
+        authService = new AuthService(properties, sessionRepository, fixedClock);
     }
 
     private void activateProductionProfile() {
@@ -59,31 +53,31 @@ class AuthServiceTest {
     }
 
     @Test
-    void verifiesValidBcryptAdminCredentialsAndRejectsInvalidOnes() {
-        assertTrue(authService.verifyAdminCredentials("soc_admin", TEST_PASSWORD));
-        assertFalse(authService.verifyAdminCredentials("wrong_user", TEST_PASSWORD));
-        assertFalse(authService.verifyAdminCredentials("soc_admin", "wrong-password"));
-        assertFalse(authService.verifyAdminCredentials(" soc_admin", TEST_PASSWORD));
+    void verifiesFixedAdminUsernameAndBcryptPasswordAndRejectsOthers() {
+        assertTrue(authService.verifyAdminCredentials("admin", TEST_PASSWORD));
+        assertFalse(authService.verifyAdminCredentials("soc_admin", TEST_PASSWORD));
+        assertFalse(authService.verifyAdminCredentials("Admin", TEST_PASSWORD));
+        assertFalse(authService.verifyAdminCredentials(" admin", TEST_PASSWORD));
+        assertFalse(authService.verifyAdminCredentials("admin", "wrong-password"));
         assertFalse(authService.verifyAdminCredentials("", TEST_PASSWORD));
-        assertFalse(authService.verifyAdminCredentials("soc_admin", ""));
+        assertFalse(authService.verifyAdminCredentials("admin", ""));
         assertFalse(authService.verifyAdminCredentials(null, null));
-        assertFalse(authService.verifyAdminCredentials("soc_admin", "edusec-dev-admin-key"));
+        assertFalse(authService.verifyAdminCredentials("admin", "edusec-dev-admin-key"));
     }
 
     @Test
-    void failsClosedWhenAdminCredentialsMissingOrNotBcrypt() {
-        properties.getAdmin().setUsername("");
-        assertFalse(authService.verifyAdminCredentials("", TEST_PASSWORD));
+    void failsClosedWhenPasswordHashMissingOrNotBcrypt() {
+        properties.getAdmin().setPasswordHash("");
+        assertFalse(authService.verifyAdminCredentials("admin", TEST_PASSWORD));
 
-        properties.getAdmin().setUsername("soc_admin");
         properties.getAdmin().setPasswordHash("plaintext-not-bcrypt");
-        assertFalse(authService.verifyAdminCredentials("soc_admin", "plaintext-not-bcrypt"));
+        assertFalse(authService.verifyAdminCredentials("admin", "plaintext-not-bcrypt"));
     }
 
     @Test
     void productionStartupFailsClosedOnMissingOrInsecureConfiguration() {
         activateProductionProfile();
-        // Valid configuration succeeds
+        // Valid configuration succeeds without any proxy secret or username env var
         authService.validateAndLogAuthStatus();
 
         // Disabled auth rejected
@@ -91,23 +85,10 @@ class AuthServiceTest {
         assertThrows(IllegalStateException.class, () -> authService.validateAndLogAuthStatus());
         properties.setEnabled(true);
 
-        // Missing username rejected
-        properties.getAdmin().setUsername("");
-        assertThrows(IllegalStateException.class, () -> authService.validateAndLogAuthStatus());
-        properties.getAdmin().setUsername("soc_admin");
-
         // Non-BCrypt password hash rejected
         properties.getAdmin().setPasswordHash("plain-password");
         assertThrows(IllegalStateException.class, () -> authService.validateAndLogAuthStatus());
         properties.getAdmin().setPasswordHash(TEST_BCRYPT_HASH);
-
-        // Missing proxy requirement or secret rejected
-        proxyProperties.setRequireSecret(false);
-        assertThrows(IllegalStateException.class, () -> authService.validateAndLogAuthStatus());
-        proxyProperties.setRequireSecret(true);
-        proxyProperties.setSecret("");
-        assertThrows(IllegalStateException.class, () -> authService.validateAndLogAuthStatus());
-        proxyProperties.setSecret("worker-proxy-secret-xyz");
 
         // Insecure cookie rejected
         properties.getCookie().setSecure(false);
@@ -143,10 +124,9 @@ class AuthServiceTest {
     }
 
     @Test
-    void ingestKeyIsStrictlySeparatedFromAdminCredentialsAndProxySecret() {
+    void ingestKeyIsStrictlySeparatedFromAdminCredentials() {
         assertTrue(authService.isValidIngestKey("ingest-secret-456"));
         assertFalse(authService.isValidIngestKey(TEST_PASSWORD));
-        assertFalse(authService.isValidIngestKey("worker-proxy-secret-xyz"));
         assertFalse(authService.isValidIngestKey("edusec-dev-admin-key"));
 
         properties.setIngestKey("");
@@ -176,19 +156,32 @@ class AuthServiceTest {
     }
 
     @Test
-    void proxySecretRequiredForTrustingForwardedClientIpHeaders() {
-        MockHttpServletRequest spoofed = new MockHttpServletRequest();
-        spoofed.setRemoteAddr("198.51.100.44");
-        spoofed.addHeader("CF-Connecting-IP", "203.0.113.10");
-        spoofed.addHeader("X-Forwarded-For", "203.0.113.10");
-        spoofed.addHeader(SecurityAuthInterceptor.HEADER_PROXY_SECRET, "wrong-secret");
-        assertEquals("198.51.100.44", authService.resolveClientIp(spoofed));
+    void trustedProxiesDefaultStrictlyToLoopbackAndRejectPrivateCidrCloudflareAndHeaderSpoofing() {
+        AuthProperties defaultProps = new AuthProperties();
+        assertEquals("127.0.0.1,::1", defaultProps.getTrustedProxies());
+        AuthService defaultService = new AuthService(defaultProps, sessionRepository);
 
-        MockHttpServletRequest trustedWorker = new MockHttpServletRequest();
-        trustedWorker.setRemoteAddr("172.16.0.5");
-        trustedWorker.addHeader(SecurityAuthInterceptor.HEADER_PROXY_SECRET, "worker-proxy-secret-xyz");
-        trustedWorker.addHeader("CF-Connecting-IP", "203.0.113.77");
-        assertEquals("203.0.113.77", authService.resolveClientIp(trustedWorker));
+        for (String untrustedPeer : new String[]{"198.51.100.44", "10.0.0.5", "172.16.0.5", "192.168.1.10", "100.64.0.8", "172.64.0.10"}) {
+            MockHttpServletRequest spoofedDirect = new MockHttpServletRequest();
+            spoofedDirect.setRemoteAddr(untrustedPeer);
+            spoofedDirect.addHeader("CF-Connecting-IP", "203.0.113.10");
+            spoofedDirect.addHeader("X-Forwarded-For", "203.0.113.10");
+            assertEquals(untrustedPeer, defaultService.resolveClientIp(spoofedDirect));
+        }
+
+        // Spoofed CF-Connecting-IP is never trusted even through loopback proxy
+        MockHttpServletRequest loopbackWithCfOnly = new MockHttpServletRequest();
+        loopbackWithCfOnly.setRemoteAddr("127.0.0.1");
+        loopbackWithCfOnly.addHeader("CF-Connecting-IP", "203.0.113.99");
+        assertEquals("127.0.0.1", defaultService.resolveClientIp(loopbackWithCfOnly));
+
+        // Multiple X-Forwarded-For headers must resolve from the rightmost proxy-appended header, not attacker-first header
+        MockHttpServletRequest multiHeaderSpoof = new MockHttpServletRequest();
+        multiHeaderSpoof.setRemoteAddr("10.0.0.5");
+        multiHeaderSpoof.addHeader("CF-Connecting-IP", "203.0.113.99");
+        multiHeaderSpoof.addHeader("X-Forwarded-For", "203.0.113.99");
+        multiHeaderSpoof.addHeader("X-Forwarded-For", "198.51.100.77, 10.0.0.2");
+        assertEquals("198.51.100.77", authService.resolveClientIp(multiHeaderSpoof));
     }
 
     @Test
@@ -214,7 +207,7 @@ class AuthServiceTest {
         assertFalse(authService.isValidCsrfToken(null, res.session()));
 
         verify(sessionRepository).createSession(
-            eq("soc_admin"),
+            eq("admin"),
             eq(res.rawSessionToken()),
             eq(res.rawCsrfToken()),
             eq(now),

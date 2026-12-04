@@ -16,14 +16,12 @@ import java.util.Optional;
  * Default-deny HTTP security interceptor enforcing:
  * 1. Minimal public health endpoint (GET /api/v1/health).
  * 2. Collector event ingestion using X-EduSec-Ingest-Key strictly on POST /api/v1/events.
- * 3. Trusted Cloudflare Worker proxy boundary verification (X-EduSec-Proxy-Secret) when required.
- * 4. Database-backed HttpOnly session cookie validation and Origin/Referer + X-EduSec-CSRF checks
+ * 3. Database-backed HttpOnly session cookie validation and Origin/Referer + X-EduSec-CSRF checks
  *    across all administrator endpoints.
  */
 @Component
 public class SecurityAuthInterceptor implements HandlerInterceptor {
 
-    public static final String HEADER_PROXY_SECRET = "X-EduSec-Proxy-Secret";
     public static final String HEADER_INGEST_KEY = "X-EduSec-Ingest-Key";
     public static final String HEADER_CSRF_TOKEN = "X-EduSec-CSRF";
     public static final String ATTR_ADMIN_SESSION = "edusec.auth.session";
@@ -63,29 +61,19 @@ public class SecurityAuthInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        // 3. Trusted Worker proxy boundary check (when required, e.g., production)
-        if (authService.isProxySecretRequired()) {
-            String proxySecret = request.getHeader(HEADER_PROXY_SECRET);
-            if (!authService.isValidProxySecret(proxySecret)) {
-                sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
-                    "Forbidden. Trusted proxy boundary authentication required.");
-                return false;
-            }
-        }
-
-        // 4. Local/isolated test bypass when authentication is explicitly disabled
+        // 3. Local/isolated test bypass when authentication is explicitly disabled
         if (!authService.isAuthEnabled()) {
             return true;
         }
 
-        // 5. Collector ingest credentials are strictly forbidden on non-ingestion routes
+        // 4. Collector ingest credentials are strictly forbidden on non-ingestion routes
         if (ingestKey != null && !ingestKey.isEmpty() && authService.isValidIngestKey(ingestKey)) {
             sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
                 "Forbidden. Collector credentials cannot access dashboard or administrative endpoints.");
             return false;
         }
 
-        // 6. Login endpoint: public within trusted proxy boundary, protected against cross-origin login CSRF
+        // 5. Login endpoint: protected against cross-origin login CSRF and rate-limited in AuthController
         if ("POST".equals(method) && "/api/v1/auth/login".equals(path)) {
             if (!authService.isTrustedRequestOrigin(request)) {
                 sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
@@ -95,7 +83,7 @@ public class SecurityAuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        // 7. Default-deny: all other endpoints require an active administrator session cookie
+        // 6. Default-deny: all other endpoints require an active administrator session cookie
         String rawSessionToken = extractSessionCookie(request, authService.getCookieName());
         if (rawSessionToken == null || rawSessionToken.isEmpty()) {
             sendJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
@@ -113,7 +101,7 @@ public class SecurityAuthInterceptor implements HandlerInterceptor {
 
         AdminSession session = activeSession.get();
 
-        // 8. CSRF + Origin/Referer protection on all state-changing administrator requests
+        // 7. CSRF + Origin/Referer protection on all state-changing administrator requests
         if (!"GET".equals(method) && !"HEAD".equals(method)) {
             if (!authService.isTrustedRequestOrigin(request)) {
                 sendJsonError(response, HttpServletResponse.SC_FORBIDDEN,
@@ -132,7 +120,7 @@ public class SecurityAuthInterceptor implements HandlerInterceptor {
         request.setAttribute(ATTR_ADMIN_SESSION, session);
         request.setAttribute(ATTR_RAW_SESSION_TOKEN, rawSessionToken);
 
-        // 9. Throttled last_seen_at update (skipped on logout since session is about to be revoked)
+        // 8. Throttled last_seen_at update (skipped on logout since session is about to be revoked)
         if (!"/api/v1/auth/logout".equals(path)) {
             authService.touchSessionIfStale(session.id(), now);
         }

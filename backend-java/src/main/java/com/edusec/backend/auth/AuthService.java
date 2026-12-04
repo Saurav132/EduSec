@@ -24,10 +24,13 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Enumeration;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -35,14 +38,15 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Single-administrator authentication, database-backed session lifecycle,
- * CSRF token derivation/verification, origin checking, and trusted proxy boundary validation.
+ * Single-administrator authentication ({@code admin}), database-backed session lifecycle,
+ * CSRF token derivation/verification, origin checking, and trusted forward-header IP extraction.
  */
 @Service
 public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
+    public static final String FIXED_ADMIN_USERNAME = "admin";
     public static final String PRODUCTION_COOKIE_NAME = "__Host-edusec_session";
     private static final int TOKEN_BYTE_LENGTH = 32;
     private static final Pattern BCRYPT_HASH_PATTERN =
@@ -54,7 +58,6 @@ public class AuthService {
     public record LoginSessionResult(AdminSession session, String rawSessionToken, String rawCsrfToken) {}
 
     private final AuthProperties properties;
-    private final ProxyProperties proxyProperties;
     private final AdminSessionRepository adminSessionRepository;
     private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -67,20 +70,17 @@ public class AuthService {
     @Autowired
     public AuthService(
         AuthProperties properties,
-        ProxyProperties proxyProperties,
         AdminSessionRepository adminSessionRepository
     ) {
-        this(properties, proxyProperties, adminSessionRepository, Clock.systemUTC());
+        this(properties, adminSessionRepository, Clock.systemUTC());
     }
 
     public AuthService(
         AuthProperties properties,
-        ProxyProperties proxyProperties,
         AdminSessionRepository adminSessionRepository,
         Clock clock
     ) {
         this.properties = properties;
-        this.proxyProperties = proxyProperties;
         this.adminSessionRepository = adminSessionRepository;
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
@@ -110,19 +110,9 @@ public class AuthService {
         }
 
         if (isProductionProfile()) {
-            if (properties.getAdmin().getUsername().isBlank()) {
-                throw new IllegalStateException(
-                    "EDUSEC_ADMIN_USERNAME must be configured in production. Refusing to start."
-                );
-            }
-            if (!isValidBcryptHash(properties.getAdmin().getPasswordHash())) {
+            if (!isValidBcryptHash(properties.getAdmin().getPasswordHash().trim())) {
                 throw new IllegalStateException(
                     "EDUSEC_ADMIN_PASSWORD_HASH must be a valid BCrypt hash in production. Refusing to start."
-                );
-            }
-            if (!proxyProperties.isRequireSecret() || proxyProperties.getSecret().isBlank()) {
-                throw new IllegalStateException(
-                    "EDUSEC_PROXY_REQUIRE_SECRET=true and EDUSEC_PROXY_SECRET are mandatory in production. Refusing to start."
                 );
             }
             if (!properties.getCookie().isSecure()
@@ -138,11 +128,10 @@ public class AuthService {
             }
             log.info("EduSec single-administrator session authentication is ACTIVE (production fail-closed checks passed).");
         } else {
-            String configuredUsername = properties.getAdmin().getUsername().trim();
             String configuredHash = properties.getAdmin().getPasswordHash().trim();
-            if (configuredUsername.isBlank() || configuredHash.isBlank()) {
+            if (configuredHash.isBlank()) {
                 log.warn(
-                    "Administrator login credentials are not configured (set EDUSEC_ADMIN_USERNAME and EDUSEC_ADMIN_PASSWORD_HASH). "
+                    "Administrator password hash is not configured (set EDUSEC_ADMIN_PASSWORD_HASH). "
                     + "Admin login will fail closed until configured."
                 );
             } else if (!isValidBcryptHash(configuredHash)) {
@@ -153,7 +142,7 @@ public class AuthService {
                     configuredHash.length()
                 );
             } else {
-                log.info("EduSec single-administrator session authentication is ACTIVE for configured admin user.");
+                log.info("EduSec single-administrator session authentication is ACTIVE for '{}'.", FIXED_ADMIN_USERNAME);
             }
         }
 
@@ -211,13 +200,12 @@ public class AuthService {
             return false;
         }
 
-        String configuredUsername = properties.getAdmin().getUsername().trim();
         String configuredHash = properties.getAdmin().getPasswordHash().trim();
-        if (configuredUsername.isBlank() || !isValidBcryptHash(configuredHash)) {
+        if (!isValidBcryptHash(configuredHash)) {
             return false;
         }
 
-        boolean usernameMatches = timingResistantEquals(candidateUsername, configuredUsername);
+        boolean usernameMatches = timingResistantEquals(candidateUsername, FIXED_ADMIN_USERNAME);
         String hashToCheck = usernameMatches ? configuredHash : DUMMY_BCRYPT_HASH;
         boolean passwordMatches = PASSWORD_ENCODER.matches(candidatePassword, hashToCheck);
 
@@ -225,11 +213,6 @@ public class AuthService {
     }
 
     public LoginSessionResult createLoginSession(Instant now) {
-        String configuredUsername = properties.getAdmin().getUsername().trim();
-        if (configuredUsername.isBlank()) {
-            throw new IllegalStateException("Administrator username is not configured.");
-        }
-
         Instant issuedAt = now != null ? now : clock.instant();
         Instant expiresAt = issuedAt.plus(properties.getSession().getAbsoluteLifetime());
 
@@ -237,7 +220,7 @@ public class AuthService {
         String rawCsrfToken = deriveCsrfToken(rawSessionToken);
 
         AdminSession session = adminSessionRepository.createSession(
-            configuredUsername,
+            FIXED_ADMIN_USERNAME,
             rawSessionToken,
             rawCsrfToken,
             issuedAt,
@@ -331,21 +314,6 @@ public class AuthService {
         return timingResistantEquals(candidate, expectedIngest);
     }
 
-    public boolean isProxySecretRequired() {
-        return proxyProperties.isRequireSecret() || isProductionProfile();
-    }
-
-    public boolean isValidProxySecret(String candidate) {
-        if (candidate == null || candidate.isEmpty()) {
-            return false;
-        }
-        String expected = proxyProperties.getSecret();
-        if (expected.isBlank()) {
-            return false;
-        }
-        return timingResistantEquals(candidate, expected);
-    }
-
     public boolean isTrustedRequestOrigin(HttpServletRequest request) {
         Set<String> trusted = getNormalizedTrustedOrigins();
         if (trusted.isEmpty()) {
@@ -382,39 +350,32 @@ public class AuthService {
             }
         }
 
-        boolean validProxySecret = isValidProxySecret(request.getHeader(SecurityAuthInterceptor.HEADER_PROXY_SECRET));
-        Set<String> trustedProxies = parseCommaSet(proxyProperties.getTrustedProxies());
-        boolean isPeerTrusted = validProxySecret || isIpInTrustedList(remoteAddr, trustedProxies);
-
-        if (!isPeerTrusted) {
+        Set<String> trustedProxies = parseCommaSet(properties.getTrustedProxies());
+        if (!isIpInTrustedList(remoteAddr, trustedProxies)) {
             return remoteAddr;
         }
 
-        if (validProxySecret) {
-            String cfConnectingIp = request.getHeader("CF-Connecting-IP");
-            if (cfConnectingIp != null && !cfConnectingIp.isBlank()) {
-                try {
-                    String normalizedCfIp = IpAddressValidator.validateAndNormalize(cfConnectingIp);
-                    if (normalizedCfIp != null) {
-                        return normalizedCfIp;
-                    }
-                } catch (Exception ignored) {
-                    return remoteAddr;
+        Enumeration<String> headerValues = request.getHeaders("X-Forwarded-For");
+        if (headerValues == null || !headerValues.hasMoreElements()) {
+            return remoteAddr;
+        }
+
+        List<String> hops = new ArrayList<>();
+        while (headerValues.hasMoreElements()) {
+            String header = headerValues.nextElement();
+            if (header == null || header.isBlank()) {
+                continue;
+            }
+            for (String segment : header.split(",")) {
+                String candidate = segment.trim();
+                if (!candidate.isEmpty()) {
+                    hops.add(candidate);
                 }
             }
         }
 
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor == null || xForwardedFor.isBlank()) {
-            return remoteAddr;
-        }
-
-        String[] hops = xForwardedFor.split(",");
-        for (int i = hops.length - 1; i >= 0; i--) {
-            String candidate = hops[i].trim();
-            if (candidate.isEmpty()) {
-                continue;
-            }
+        for (int i = hops.size() - 1; i >= 0; i--) {
+            String candidate = hops.get(i);
             try {
                 String normalized = IpAddressValidator.validateAndNormalize(candidate);
                 if (normalized != null && !isIpInTrustedList(normalized, trustedProxies)) {
@@ -517,10 +478,9 @@ public class AuthService {
                     return this.csrfHmacKey;
                 }
                 String adminHash = properties.getAdmin().getPasswordHash();
-                String proxySecret = proxyProperties.getSecret();
-                if (!adminHash.isBlank() || !proxySecret.isBlank()) {
+                if (!adminHash.isBlank()) {
                     this.csrfHmacKey = digest.digest(
-                        ("edusec-csrf-derived:" + adminHash + ":" + proxySecret).getBytes(StandardCharsets.UTF_8)
+                        ("edusec-csrf-derived:" + adminHash).getBytes(StandardCharsets.UTF_8)
                     );
                     return this.csrfHmacKey;
                 }

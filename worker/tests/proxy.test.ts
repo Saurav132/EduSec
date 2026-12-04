@@ -5,7 +5,7 @@ import worker, { type WorkerEnv } from '../src/index.ts';
 describe('EduSec Cloudflare Worker /api/* proxy', () => {
   const originalFetch = globalThis.fetch;
 
-  it('forwards /api/* requests to BACKEND_ORIGIN, strips untrusted headers, injects secret, preserves cookies and disables caching', async () => {
+  it('forwards /api/* requests to BACKEND_ORIGIN, strips untrusted headers, preserves cookies and disables caching', async () => {
     let capturedUrl = '';
     let capturedInit: RequestInit | undefined;
 
@@ -26,7 +26,6 @@ describe('EduSec Cloudflare Worker /api/* proxy', () => {
     try {
       const env: WorkerEnv = {
         BACKEND_ORIGIN: 'https://edusec-backend.onrender.com/',
-        PROXY_SECRET: 'worker-secret-top-confidential',
       };
 
       const req = new Request('https://edusec.sauravdhapola17.workers.dev/api/v1/auth/login?foo=bar', {
@@ -52,7 +51,7 @@ describe('EduSec Cloudflare Worker /api/* proxy', () => {
       assert.equal(capturedInit?.redirect, 'manual');
 
       const forwardedHeaders = new Headers(capturedInit?.headers);
-      assert.equal(forwardedHeaders.get('x-edusec-proxy-secret'), 'worker-secret-top-confidential');
+      assert.equal(forwardedHeaders.get('x-edusec-proxy-secret'), null);
       assert.equal(forwardedHeaders.get('x-edusec-admin-key'), null);
       assert.equal(forwardedHeaders.get('x-edusec-api-key'), null);
       assert.equal(forwardedHeaders.get('x-forwarded-for'), '198.51.100.42');
@@ -81,7 +80,6 @@ describe('EduSec Cloudflare Worker /api/* proxy', () => {
     try {
       const env: WorkerEnv = {
         BACKEND_ORIGIN: 'https://edusec-backend.onrender.com',
-        PROXY_SECRET: 'worker-secret',
       };
       const req = new Request('https://edusec.sauravdhapola17.workers.dev/api/v1/events', {
         method: 'GET',
@@ -100,16 +98,14 @@ describe('EduSec Cloudflare Worker /api/* proxy', () => {
     }
   });
 
-  it('returns 503 without leaking secrets when BACKEND_ORIGIN or PROXY_SECRET is missing', async () => {
+  it('returns 503 when BACKEND_ORIGIN is missing or invalid', async () => {
     const req = new Request('https://edusec.sauravdhapola17.workers.dev/api/v1/health');
-    const res1 = await worker.fetch(req, { BACKEND_ORIGIN: 'https://edusec-backend.onrender.com' });
+    const res1 = await worker.fetch(req, {});
     assert.equal(res1.status, 503);
     assert.equal(res1.headers.get('cache-control'), 'no-store, no-cache, must-revalidate, private');
 
-    const res2 = await worker.fetch(req, { PROXY_SECRET: 'secret-value' });
+    const res2 = await worker.fetch(req, { BACKEND_ORIGIN: 'not-a-valid-url' });
     assert.equal(res2.status, 503);
-    const body2 = await res2.text();
-    assert.ok(!body2.includes('secret-value'));
   });
 
   it('returns 502 with no-store when backend is unreachable', async () => {
@@ -121,12 +117,9 @@ describe('EduSec Cloudflare Worker /api/* proxy', () => {
       const req = new Request('https://edusec.sauravdhapola17.workers.dev/api/v1/auth/me');
       const res = await worker.fetch(req, {
         BACKEND_ORIGIN: 'https://edusec-backend.onrender.com',
-        PROXY_SECRET: 'worker-secret',
       });
       assert.equal(res.status, 502);
       assert.equal(res.headers.get('cache-control'), 'no-store, no-cache, must-revalidate, private');
-      const body = await res.text();
-      assert.ok(!body.includes('worker-secret'));
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -136,7 +129,6 @@ describe('EduSec Cloudflare Worker /api/* proxy', () => {
     let assetCalledWith = '';
     const env: WorkerEnv = {
       BACKEND_ORIGIN: 'https://edusec-backend.onrender.com',
-      PROXY_SECRET: 'worker-secret',
       ASSETS: {
         async fetch(request: Request): Promise<Response> {
           assetCalledWith = new URL(request.url).pathname;
@@ -152,7 +144,7 @@ describe('EduSec Cloudflare Worker /api/* proxy', () => {
     assert.equal(await res.text(), '<html>SPA</html>');
   });
 
-  it('forwards collector POST /api/v1/events with X-EduSec-Ingest-Key and injected X-EduSec-Proxy-Secret', async () => {
+  it('forwards collector POST /api/v1/events with X-EduSec-Ingest-Key while stripping spoofed internal headers', async () => {
     let capturedUrl = '';
     let forwardedHeaders = new Headers();
 
@@ -165,7 +157,6 @@ describe('EduSec Cloudflare Worker /api/* proxy', () => {
     try {
       const env: WorkerEnv = {
         BACKEND_ORIGIN: 'https://edusec-backend.onrender.com',
-        PROXY_SECRET: 'worker-secret',
       };
       const req = new Request('https://edusec.sauravdhapola17.workers.dev/api/v1/events', {
         method: 'POST',
@@ -182,7 +173,7 @@ describe('EduSec Cloudflare Worker /api/* proxy', () => {
       assert.equal(res.status, 201);
       assert.equal(capturedUrl, 'https://edusec-backend.onrender.com/api/v1/events');
       assert.equal(forwardedHeaders.get('x-edusec-ingest-key'), 'collector-ingest-key-value');
-      assert.equal(forwardedHeaders.get('x-edusec-proxy-secret'), 'worker-secret');
+      assert.equal(forwardedHeaders.get('x-edusec-proxy-secret'), null);
       assert.equal(forwardedHeaders.get('x-edusec-admin-key'), null);
     } finally {
       globalThis.fetch = originalFetch;

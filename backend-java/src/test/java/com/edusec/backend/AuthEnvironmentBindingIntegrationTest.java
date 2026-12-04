@@ -33,18 +33,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Verifies real placeholder-based environment binding from EDUSEC_ADMIN_USERNAME /
+ * Verifies real placeholder-based environment binding from
  * EDUSEC_ADMIN_PASSWORD_HASH ($2b$ format matching Python bcrypt) through application.properties,
- * AuthProperties, AuthService, AuthController, and /api/v1/auth/me session restoration.
+ * AuthProperties, AuthService, AuthController, and /api/v1/auth/me session restoration with fixed username "admin".
  */
 @SpringBootTest(properties = {
     "edusec.auth.enabled=${EDUSEC_AUTH_ENABLED:true}",
-    "edusec.auth.admin.username=${EDUSEC_ADMIN_USERNAME:}",
     "edusec.auth.admin.password-hash=${EDUSEC_ADMIN_PASSWORD_HASH:}",
     "edusec.auth.trusted-origins=${EDUSEC_TRUSTED_ORIGINS:http://localhost:5173}",
     "edusec.auth.cookie.name=${EDUSEC_SESSION_COOKIE_NAME:edusec_session}",
     "edusec.auth.cookie.secure=${EDUSEC_SESSION_COOKIE_SECURE:false}",
-    "edusec.security.proxy.require-secret=${EDUSEC_PROXY_REQUIRE_SECRET:false}",
     "edusec.auth.local-env.enabled=false"
 })
 @AutoConfigureMockMvc
@@ -58,12 +56,10 @@ class AuthEnvironmentBindingIntegrationTest {
     @DynamicPropertySource
     static void registerEnvironmentStyleProperties(DynamicPropertyRegistry registry) {
         registry.add("EDUSEC_AUTH_ENABLED", () -> "true");
-        registry.add("EDUSEC_ADMIN_USERNAME", () -> TEST_USERNAME);
         registry.add("EDUSEC_ADMIN_PASSWORD_HASH", () -> TEST_BCRYPT_2B_HASH);
         registry.add("EDUSEC_TRUSTED_ORIGINS", () -> "http://localhost:5173,http://127.0.0.1:5173");
         registry.add("EDUSEC_SESSION_COOKIE_NAME", () -> "edusec_session");
         registry.add("EDUSEC_SESSION_COOKIE_SECURE", () -> "false");
-        registry.add("EDUSEC_PROXY_REQUIRE_SECRET", () -> "false");
     }
 
     @Autowired
@@ -86,7 +82,6 @@ class AuthEnvironmentBindingIntegrationTest {
     @Test
     void environmentVariablesBindToAuthPropertiesWithTwoBBcryptHash() {
         assertTrue(authProperties.isEnabled());
-        assertEquals(TEST_USERNAME, authProperties.getAdmin().getUsername());
         assertEquals(TEST_BCRYPT_2B_HASH, authProperties.getAdmin().getPasswordHash());
         assertTrue(authProperties.getAdmin().getPasswordHash().startsWith("$2b$"));
         assertEquals("edusec_session", authProperties.getCookie().getName());

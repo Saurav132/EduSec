@@ -2,8 +2,8 @@
  * EduSec Cloudflare Worker Same-Origin API Proxy (/api/*)
  *
  * Forwards same-origin browser requests on /api/* to the configured backend origin
- * while injecting the server-only X-EduSec-Proxy-Secret credential, stripping untrusted
- * forwarding/identity headers, disabling API caching, and preserving Set-Cookie headers.
+ * while stripping untrusted forwarding/identity headers, disabling API caching,
+ * and preserving Set-Cookie headers.
  *
  * Non-API requests continue serving static frontend assets via the ASSETS binding.
  */
@@ -14,7 +14,6 @@ export interface AssetFetcher {
 
 export interface WorkerEnv {
   BACKEND_ORIGIN?: string;
-  PROXY_SECRET?: string;
   ASSETS?: AssetFetcher;
 }
 
@@ -65,9 +64,8 @@ export function isApiPath(pathname: string): boolean {
 
 export async function handleApiProxyRequest(request: Request, env: WorkerEnv): Promise<Response> {
   const backendOrigin = normalizeBackendOrigin(env.BACKEND_ORIGIN);
-  const proxySecret = env.PROXY_SECRET?.trim();
 
-  if (!backendOrigin || !proxySecret) {
+  if (!backendOrigin) {
     return jsonError(503, 'API proxy backend configuration is unavailable.');
   }
 
@@ -82,8 +80,7 @@ export async function handleApiProxyRequest(request: Request, env: WorkerEnv): P
     forwardedHeaders.delete(headerName);
   }
 
-  // Inject Worker-only trusted boundary secret and verified edge metadata
-  forwardedHeaders.set('X-EduSec-Proxy-Secret', proxySecret);
+  // Forward verified edge metadata without any shared proxy-secret header
   if (cfConnectingIp) {
     forwardedHeaders.set('CF-Connecting-IP', cfConnectingIp);
     forwardedHeaders.set('X-Forwarded-For', cfConnectingIp);

@@ -79,9 +79,9 @@ class LocalEnvEnvironmentPostProcessorTest {
     }
 
     @Test
-    void skipsLocalEnvInProductionPostgresProxyOrDisabledEnvironments() throws Exception {
+    void skipsLocalEnvInProductionPostgresOrDisabledEnvironments() throws Exception {
         Path envFile = tempDir.resolve(".env.local");
-        Files.writeString(envFile, "EDUSEC_ADMIN_USERNAME=should_never_load\n", StandardCharsets.UTF_8);
+        Files.writeString(envFile, "EDUSEC_ADMIN_PASSWORD_HASH=should_never_load\n", StandardCharsets.UTF_8);
         LocalEnvEnvironmentPostProcessor processor = new LocalEnvEnvironmentPostProcessor(envFile);
 
         // 1. prod profile
@@ -106,15 +106,7 @@ class LocalEnvEnvironmentPostProcessorTest {
         processor.postProcessEnvironment(pgEnv, new SpringApplication());
         assertFalse(pgEnv.getPropertySources().contains(LocalEnvEnvironmentPostProcessor.PROPERTY_SOURCE_NAME));
 
-        // 4. Proxy secret required
-        StandardEnvironment proxyEnv = new StandardEnvironment();
-        proxyEnv.getPropertySources().addFirst(
-            new MapPropertySource("test", Map.of("EDUSEC_PROXY_REQUIRE_SECRET", "true"))
-        );
-        processor.postProcessEnvironment(proxyEnv, new SpringApplication());
-        assertFalse(proxyEnv.getPropertySources().contains(LocalEnvEnvironmentPostProcessor.PROPERTY_SOURCE_NAME));
-
-        // 5. Render host marker
+        // 4. Render host marker
         StandardEnvironment renderEnv = new StandardEnvironment();
         renderEnv.getPropertySources().addFirst(
             new MapPropertySource("test", Map.of("RENDER", "true"))
@@ -122,12 +114,12 @@ class LocalEnvEnvironmentPostProcessorTest {
         processor.postProcessEnvironment(renderEnv, new SpringApplication());
         assertFalse(renderEnv.getPropertySources().contains(LocalEnvEnvironmentPostProcessor.PROPERTY_SOURCE_NAME));
 
-        // 6. Explicitly disabled (e.g. test suite)
+        // 5. Explicitly disabled (e.g. test suite)
         StandardEnvironment disabledEnv = new StandardEnvironment();
         disabledEnv.getPropertySources().addFirst(
             new MapPropertySource("test", Map.of(LocalEnvEnvironmentPostProcessor.LOCAL_ENV_ENABLED_PROPERTY, "false"))
         );
         processor.postProcessEnvironment(disabledEnv, new SpringApplication());
-        assertNull(disabledEnv.getProperty("EDUSEC_ADMIN_USERNAME"));
+        assertNull(disabledEnv.getProperty("EDUSEC_ADMIN_PASSWORD_HASH"));
     }
 }

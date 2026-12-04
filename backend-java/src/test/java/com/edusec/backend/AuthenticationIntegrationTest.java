@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -45,20 +46,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
     "edusec.auth.enabled=true",
-    "edusec.auth.admin.username=soc_admin",
     // BCrypt hash for "TestAdminPass!2026"
     "edusec.auth.admin.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy",
     "edusec.auth.ingest-key=test-ingest-secret-67890",
     "edusec.auth.trusted-origins=https://edusec.sauravdhapola17.workers.dev,http://localhost:5173",
-    "edusec.auth.csrf-secret=test-csrf-hmac-secret",
-    "edusec.security.proxy.require-secret=true",
-    "edusec.security.proxy.secret=test-worker-proxy-secret-999"
+    "edusec.auth.csrf-secret=test-csrf-hmac-secret"
 })
 class AuthenticationIntegrationTest {
 
-    private static final String ADMIN_USERNAME = "soc_admin";
+    private static final String ADMIN_USERNAME = AuthService.FIXED_ADMIN_USERNAME;
     private static final String ADMIN_PASSWORD_RAW = "TestAdminPass!2026";
-    private static final String PROXY_SECRET = "test-worker-proxy-secret-999";
     private static final String INGEST_KEY = "test-ingest-secret-67890";
     private static final String TRUSTED_ORIGIN = "https://edusec.sauravdhapola17.workers.dev";
     private static final String COOKIE_NAME = AuthService.PRODUCTION_COOKIE_NAME;
@@ -112,9 +109,8 @@ class AuthenticationIntegrationTest {
         ));
 
         MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
-                .header("CF-Connecting-IP", nextClientIp())
+                .header("X-Forwarded-For", nextClientIp())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(loginBody))
             .andExpect(status().isOk())
@@ -150,11 +146,11 @@ class AuthenticationIntegrationTest {
     }
 
     // ==========================================
-    // 1. HEALTH & DIRECT PROXY BOUNDARY
+    // 1. HEALTH & DIRECT FAIL-CLOSED ACCESS CONTROLS
     // ==========================================
 
     @Test
-    void publicHealthEndpointRemainsAccessibleAndMinimalWithoutAuthOrProxySecret() throws Exception {
+    void publicHealthEndpointRemainsAccessibleAndMinimalWithoutAuth() throws Exception {
         mockMvc.perform(get("/api/v1/health"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status", is("healthy")))
@@ -163,23 +159,33 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    void directRequestsWithoutValidProxySecretAreRejectedWith403() throws Exception {
-        // Missing proxy secret
+    void protectedRoutesRejectUnauthenticatedDirectRequestsWithoutProxySecret() throws Exception {
+        // Unauthenticated protected endpoints fail closed with 401 Unauthorized
+        mockMvc.perform(get("/api/v1/auth/me")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/auth/logout").header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/events")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/events/evt-1")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/events").header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
+            .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/alerts")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/alerts/alt-1")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/incidents")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/incidents/inc-1")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/incidents").header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
+            .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/v1/incidents/inc-1/status").header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
+            .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/incidents/inc-1/notes").header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
+            .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/incidents/inc-1/alerts").header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
+            .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/detections/run").header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN))
+            .andExpect(status().isUnauthorized());
+
+        // Login without trusted Origin/Referer is rejected with 403 Forbidden
         mockMvc.perform(post("/api/v1/auth/login")
-                .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"soc_admin\",\"password\":\"TestAdminPass!2026\"}"))
-            .andExpect(status().isForbidden());
-
-        mockMvc.perform(get("/api/v1/events"))
-            .andExpect(status().isForbidden());
-
-        mockMvc.perform(get("/api/v1/incidents"))
-            .andExpect(status().isForbidden());
-
-        // Invalid proxy secret
-        mockMvc.perform(get("/api/v1/auth/me")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, "wrong-proxy-secret"))
+                .content("{\"username\":\"admin\",\"password\":\"TestAdminPass!2026\"}"))
             .andExpect(status().isForbidden());
     }
 
@@ -190,22 +196,20 @@ class AuthenticationIntegrationTest {
     @Test
     void incorrectUsernameOrPasswordReturnsGeneric401AndTriggersRateLimit() throws Exception {
         String attackerIp = "198.51.100.201";
-        String wrongUser = "{\"username\":\"wrong_admin\",\"password\":\"TestAdminPass!2026\"}";
-        String wrongPass = "{\"username\":\"soc_admin\",\"password\":\"wrong\"}";
+        String wrongUser = "{\"username\":\"soc_admin\",\"password\":\"TestAdminPass!2026\"}";
+        String wrongPass = "{\"username\":\"admin\",\"password\":\"wrong\"}";
 
         MvcResult r1 = mockMvc.perform(post("/api/v1/auth/login")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
-                .header("CF-Connecting-IP", attackerIp)
+                .header("X-Forwarded-For", attackerIp)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(wrongUser))
             .andExpect(status().isUnauthorized())
             .andReturn();
 
         MvcResult r2 = mockMvc.perform(post("/api/v1/auth/login")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
-                .header("CF-Connecting-IP", attackerIp)
+                .header("X-Forwarded-For", attackerIp)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(wrongPass))
             .andExpect(status().isUnauthorized())
@@ -217,22 +221,30 @@ class AuthenticationIntegrationTest {
         // Exhaust remaining 3 attempts (total 5) then verify 6th is 429
         for (int i = 3; i <= 5; i++) {
             mockMvc.perform(post("/api/v1/auth/login")
-                    .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                     .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
-                    .header("CF-Connecting-IP", attackerIp)
+                    .header("X-Forwarded-For", attackerIp)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(wrongPass))
                 .andExpect(status().isUnauthorized());
         }
 
         mockMvc.perform(post("/api/v1/auth/login")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
-                .header("CF-Connecting-IP", attackerIp)
+                .header("X-Forwarded-For", attackerIp)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(wrongPass))
             .andExpect(status().isTooManyRequests())
             .andExpect(header().exists("Retry-After"));
+
+        // Distinct client IP forwarded cleanly does not share attacker's rate-limit bucket
+        mockMvc.perform(post("/api/v1/auth/login")
+                .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
+                .header("X-Forwarded-For", nextClientIp())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"admin\",\"password\":\"TestAdminPass!2026\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.authenticated", is(true)))
+            .andExpect(jsonPath("$.username", is("admin")));
     }
 
     @Test
@@ -247,7 +259,6 @@ class AuthenticationIntegrationTest {
 
         // /auth/me validates cookie and returns same usable CSRF token
         mockMvc.perform(get("/api/v1/auth/me")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(ctx.cookie()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.authenticated", is(true)))
@@ -263,20 +274,17 @@ class AuthenticationIntegrationTest {
 
         // Logout without CSRF -> 403
         mockMvc.perform(post("/api/v1/auth/logout")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
                 .cookie(ctx.cookie()))
             .andExpect(status().isForbidden());
 
         // Session still active
         mockMvc.perform(get("/api/v1/auth/me")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(ctx.cookie()))
             .andExpect(status().isOk());
 
         // Logout with CSRF and trusted Origin -> 200 and clears cookie
         MvcResult logoutResult = mockMvc.perform(post("/api/v1/auth/logout")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
                 .header(SecurityAuthInterceptor.HEADER_CSRF_TOKEN, ctx.csrfToken())
                 .cookie(ctx.cookie()))
@@ -295,12 +303,10 @@ class AuthenticationIntegrationTest {
 
         // Revoked session is permanently invalid
         mockMvc.perform(get("/api/v1/auth/me")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(ctx.cookie()))
             .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(ctx.cookie()))
             .andExpect(status().isUnauthorized());
     }
@@ -312,13 +318,11 @@ class AuthenticationIntegrationTest {
     @Test
     void missingInvalidExpiredAndIdleExpiredSessionsRejectedWith401() throws Exception {
         // Missing cookie
-        mockMvc.perform(get("/api/v1/auth/me")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET))
+        mockMvc.perform(get("/api/v1/auth/me"))
             .andExpect(status().isUnauthorized());
 
         // Unknown cookie
         mockMvc.perform(get("/api/v1/auth/me")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(new Cookie(COOKIE_NAME, "forged-unknown-session-token")))
             .andExpect(status().isUnauthorized());
 
@@ -327,7 +331,6 @@ class AuthenticationIntegrationTest {
         String staleLastSeen = DateTimeUtil.toFixedUtcIsoString(Instant.now().minus(Duration.ofMinutes(35)));
         jdbcTemplate.update("UPDATE admin_sessions SET last_seen_at = ? WHERE id = ?", staleLastSeen, idleCtx.sessionId());
         mockMvc.perform(get("/api/v1/auth/me")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(idleCtx.cookie()))
             .andExpect(status().isUnauthorized());
 
@@ -336,7 +339,6 @@ class AuthenticationIntegrationTest {
         String pastExpiry = DateTimeUtil.toFixedUtcIsoString(Instant.now().minus(Duration.ofSeconds(5)));
         jdbcTemplate.update("UPDATE admin_sessions SET expires_at = ? WHERE id = ?", pastExpiry, absCtx.sessionId());
         mockMvc.perform(get("/api/v1/auth/me")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(absCtx.cookie()))
             .andExpect(status().isUnauthorized());
     }
@@ -352,7 +354,6 @@ class AuthenticationIntegrationTest {
 
         // Request within 60s window must not rewrite last_seen_at
         mockMvc.perform(get("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(ctx.cookie()))
             .andExpect(status().isOk());
 
@@ -368,7 +369,6 @@ class AuthenticationIntegrationTest {
         jdbcTemplate.update("UPDATE admin_sessions SET last_seen_at = ? WHERE id = ?", ninetySecAgo, ctx.sessionId());
 
         mockMvc.perform(get("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(ctx.cookie()))
             .andExpect(status().isOk());
 
@@ -386,27 +386,21 @@ class AuthenticationIntegrationTest {
 
     @Test
     void siemReadEndpointsDenyUnauthenticatedAndPermitAuthenticatedSessionWithoutCsrf() throws Exception {
-        mockMvc.perform(get("/api/v1/events")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET))
+        mockMvc.perform(get("/api/v1/events"))
             .andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/v1/alerts")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET))
+        mockMvc.perform(get("/api/v1/alerts"))
             .andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET))
+        mockMvc.perform(get("/api/v1/incidents"))
             .andExpect(status().isUnauthorized());
 
         SessionContext ctx = performAdminLogin();
         mockMvc.perform(get("/api/v1/events")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(ctx.cookie()))
             .andExpect(status().isOk());
         mockMvc.perform(head("/api/v1/alerts")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(ctx.cookie()))
             .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .cookie(ctx.cookie()))
             .andExpect(status().isOk());
     }
@@ -425,7 +419,6 @@ class AuthenticationIntegrationTest {
 
         // Missing Origin & Referer -> 403
         mockMvc.perform(post("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(SecurityAuthInterceptor.HEADER_CSRF_TOKEN, ctx.csrfToken())
                 .cookie(ctx.cookie())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -434,7 +427,6 @@ class AuthenticationIntegrationTest {
 
         // Untrusted Origin -> 403
         mockMvc.perform(post("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, "https://evil.example.org")
                 .header(SecurityAuthInterceptor.HEADER_CSRF_TOKEN, ctx.csrfToken())
                 .cookie(ctx.cookie())
@@ -444,15 +436,13 @@ class AuthenticationIntegrationTest {
 
         // Invalid Origin on login -> 403
         mockMvc.perform(post("/api/v1/auth/login")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, "https://evil.example.org")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"soc_admin\",\"password\":\"TestAdminPass!2026\"}"))
+                .content("{\"username\":\"admin\",\"password\":\"TestAdminPass!2026\"}"))
             .andExpect(status().isForbidden());
 
         // Missing CSRF token -> 403
         mockMvc.perform(post("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
                 .cookie(ctx.cookie())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -461,7 +451,6 @@ class AuthenticationIntegrationTest {
 
         // Invalid CSRF token -> 403
         mockMvc.perform(post("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
                 .header(SecurityAuthInterceptor.HEADER_CSRF_TOKEN, "wrong-csrf-token")
                 .cookie(ctx.cookie())
@@ -471,7 +460,6 @@ class AuthenticationIntegrationTest {
 
         // Valid Referer fallback (when Origin absent) + valid CSRF -> 201 Created
         mockMvc.perform(post("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.REFERER, TRUSTED_ORIGIN + "/incidents")
                 .header(SecurityAuthInterceptor.HEADER_CSRF_TOKEN, ctx.csrfToken())
                 .cookie(ctx.cookie())
@@ -482,7 +470,6 @@ class AuthenticationIntegrationTest {
 
         // Detection trigger with session + CSRF + Origin -> 200 OK
         mockMvc.perform(post("/api/v1/detections/run")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
                 .header(SecurityAuthInterceptor.HEADER_CSRF_TOKEN, ctx.csrfToken())
                 .cookie(ctx.cookie()))
@@ -506,7 +493,7 @@ class AuthenticationIntegrationTest {
             }
         """;
 
-        // 1. Collector ingestion (without Worker proxy secret) -> 201 Created
+        // 1. Collector ingestion -> 201 Created
         mockMvc.perform(post("/api/v1/events")
                 .header(SecurityAuthInterceptor.HEADER_INGEST_KEY, INGEST_KEY)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -537,29 +524,24 @@ class AuthenticationIntegrationTest {
                 .content(eventPayload))
             .andExpect(status().isUnauthorized());
 
-        // 5. Collector ingest key rejected on GET and admin endpoints (403 even behind proxy)
+        // 5. Collector ingest key rejected on GET and admin endpoints (403 Forbidden)
         mockMvc.perform(get("/api/v1/events")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(SecurityAuthInterceptor.HEADER_INGEST_KEY, INGEST_KEY))
             .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/v1/alerts")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(SecurityAuthInterceptor.HEADER_INGEST_KEY, INGEST_KEY))
             .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(SecurityAuthInterceptor.HEADER_INGEST_KEY, INGEST_KEY))
             .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/api/v1/auth/me")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(SecurityAuthInterceptor.HEADER_INGEST_KEY, INGEST_KEY))
             .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(SecurityAuthInterceptor.HEADER_INGEST_KEY, INGEST_KEY)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"Bad\",\"description\":\"Should fail\",\"severity\":\"high\"}"))
@@ -582,7 +564,6 @@ class AuthenticationIntegrationTest {
 
         // Missing CSRF -> 403
         mockMvc.perform(post("/api/v1/events")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
                 .cookie(ctx.cookie())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -591,7 +572,6 @@ class AuthenticationIntegrationTest {
 
         // Valid cookie + CSRF + Origin -> 201 Created, then 200 OK
         mockMvc.perform(post("/api/v1/events")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
                 .header(SecurityAuthInterceptor.HEADER_CSRF_TOKEN, ctx.csrfToken())
                 .cookie(ctx.cookie())
@@ -600,7 +580,6 @@ class AuthenticationIntegrationTest {
             .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/v1/events")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header(HttpHeaders.ORIGIN, TRUSTED_ORIGIN)
                 .header(SecurityAuthInterceptor.HEADER_CSRF_TOKEN, ctx.csrfToken())
                 .cookie(ctx.cookie())
@@ -612,17 +591,14 @@ class AuthenticationIntegrationTest {
     @Test
     void legacyAdminApiKeysBearerTokensAndVerifyEndpointAreRejected() throws Exception {
         mockMvc.perform(get("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header("Authorization", "Bearer edusec-dev-admin-key"))
             .andExpect(status().isUnauthorized());
 
         mockMvc.perform(post("/api/v1/detections/run")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header("X-EduSec-Admin-Key", "edusec-dev-admin-key"))
             .andExpect(status().isUnauthorized());
 
         mockMvc.perform(post("/api/v1/incidents")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .header("X-EduSec-API-Key", "edusec-dev-admin-key")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"Legacy\",\"description\":\"Blocked\",\"severity\":\"high\"}"))
@@ -630,7 +606,6 @@ class AuthenticationIntegrationTest {
 
         // Obsolete /api/v1/auth/verify endpoint is no longer public or present (fails auth -> 401)
         mockMvc.perform(post("/api/v1/auth/verify")
-                .header(SecurityAuthInterceptor.HEADER_PROXY_SECRET, PROXY_SECRET)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"key\":\"edusec-dev-admin-key\"}"))
             .andExpect(status().isUnauthorized());

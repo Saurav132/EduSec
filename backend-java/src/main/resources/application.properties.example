@@ -55,24 +55,16 @@ server.tomcat.max-connections=50
 edusec.cors.allowed-origins=${EDUSEC_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,http://127.0.0.1:3000}
 
 # -----------------------------------------------------------------------------
-# Reverse Proxy & Cloudflare Worker Boundary Configuration
-# -----------------------------------------------------------------------------
-# Set true in production (mandatory when spring.profiles.active=prod/production)
-edusec.security.proxy.require-secret=${EDUSEC_PROXY_REQUIRE_SECRET:false}
-# High-entropy shared secret sent by Cloudflare Worker in X-EduSec-Proxy-Secret
-edusec.security.proxy.secret=${EDUSEC_PROXY_SECRET:}
-# Comma-separated list of trusted upstream reverse-proxy IP addresses or CIDR subnets
-edusec.security.proxy.trusted-proxies=${EDUSEC_TRUSTED_PROXIES:127.0.0.1,::1}
-
-# -----------------------------------------------------------------------------
 # Single-Administrator Authentication, Sessions & CSRF
 # -----------------------------------------------------------------------------
 # Set false only in isolated non-production development/test runs
 edusec.auth.enabled=${EDUSEC_AUTH_ENABLED:true}
 
-# Single administrator username and BCrypt password hash ($2a$, $2b$, or $2y$)
-edusec.auth.admin.username=${EDUSEC_ADMIN_USERNAME:}
+# BCrypt password hash ($2a$, $2b$, or $2y$) for the fixed administrator user "admin"
 edusec.auth.admin.password-hash=${EDUSEC_ADMIN_PASSWORD_HASH:}
+
+# Comma-separated list of trusted upstream reverse-proxy IP addresses or CIDR subnets
+edusec.auth.trusted-proxies=${EDUSEC_TRUSTED_PROXIES:127.0.0.1,::1}
 
 # Dedicated secret token for automated Linux collector event ingestion (POST /api/v1/events)
 edusec.auth.ingest-key=${EDUSEC_AUTH_INGEST_KEY:}

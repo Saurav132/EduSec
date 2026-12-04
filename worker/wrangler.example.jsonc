@@ -15,6 +15,4 @@
     // Non-secret origin for the Spring Boot backend (override per environment at deploy time)
     "BACKEND_ORIGIN": "https://edusec-backend.onrender.com"
   }
-  // REQUIRED WORKER SECRET (set via `wrangler secret put PROXY_SECRET`, never in source control):
-  //   PROXY_SECRET = <matches EDUSEC_PROXY_SECRET on Render>
 }

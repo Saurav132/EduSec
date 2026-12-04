@@ -106,11 +106,6 @@ public class LocalEnvEnvironmentPostProcessor implements EnvironmentPostProcesso
             return true;
         }
 
-        if (isTrue(environment.getProperty("EDUSEC_PROXY_REQUIRE_SECRET"))
-            || isTrue(environment.getProperty("edusec.security.proxy.require-secret"))) {
-            return true;
-        }
-
         return false;
     }
 

@@ -36,6 +36,12 @@ public class AuthProperties {
      */
     private String csrfSecret = "";
 
+    /**
+     * Comma-delimited trusted reverse-proxy IPs or CIDRs whose right-most X-Forwarded-For hops
+     * are stripped when resolving client IP addresses for login rate limiting.
+     */
+    private String trustedProxies = "127.0.0.1,::1";
+
     private Admin admin = new Admin();
     private Session session = new Session();
     private Cookie cookie = new Cookie();
@@ -72,6 +78,14 @@ public class AuthProperties {
         this.csrfSecret = csrfSecret;
     }
 
+    public String getTrustedProxies() {
+        return trustedProxies != null ? trustedProxies : "";
+    }
+
+    public void setTrustedProxies(String trustedProxies) {
+        this.trustedProxies = trustedProxies;
+    }
+
     public Admin getAdmin() {
         return admin;
     }
@@ -97,16 +111,7 @@ public class AuthProperties {
     }
 
     public static class Admin {
-        private String username = "";
         private String passwordHash = "";
-
-        public String getUsername() {
-            return username != null ? username : "";
-        }
-
-        public void setUsername(String username) {
-            this.username = username;
-        }
 
         public String getPasswordHash() {
             return passwordHash != null ? passwordHash : "";

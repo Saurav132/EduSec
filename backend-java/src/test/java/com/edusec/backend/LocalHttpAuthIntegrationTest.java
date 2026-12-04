@@ -31,13 +31,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
     "edusec.auth.enabled=true",
-    "edusec.auth.admin.username=local_admin",
     "edusec.auth.admin.password-hash=$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy",
     "edusec.auth.trusted-origins=http://localhost:5173",
     "edusec.auth.cookie.name=edusec_session",
     "edusec.auth.cookie.secure=false",
-    "edusec.auth.cookie.same-site=Lax",
-    "edusec.security.proxy.require-secret=false"
+    "edusec.auth.cookie.same-site=Lax"
 })
 class LocalHttpAuthIntegrationTest {
 
@@ -64,10 +62,10 @@ class LocalHttpAuthIntegrationTest {
         MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
                 .header(HttpHeaders.ORIGIN, "http://localhost:5173")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"local_admin\",\"password\":\"LocalDevPass!1\"}"))
+                .content("{\"username\":\"admin\",\"password\":\"LocalDevPass!1\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.authenticated", is(true)))
-            .andExpect(jsonPath("$.username", is("local_admin")))
+            .andExpect(jsonPath("$.username", is("admin")))
             .andReturn();
 
         String setCookie = loginResult.getResponse().getHeader(HttpHeaders.SET_COOKIE);
@@ -85,7 +83,7 @@ class LocalHttpAuthIntegrationTest {
 
         mockMvc.perform(get("/api/v1/auth/me").cookie(cookie))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.username", is("local_admin")))
+            .andExpect(jsonPath("$.username", is("admin")))
             .andExpect(jsonPath("$.csrf_token", is(csrf)));
 
         MvcResult logoutResult = mockMvc.perform(post("/api/v1/auth/logout")
